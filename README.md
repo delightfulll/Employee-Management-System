@@ -11,12 +11,8 @@ git clone https://github.com/delightfulll/Employee-Management-System.git
 cd Employee-Management-System
 ```
 
-Compile and run the application:
+Compile and run the application in IDE:
 
-```bash
-javac src/App.java
-java -cp src App
-```
 
 ## Team Workflow
 
