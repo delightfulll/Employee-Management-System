@@ -1,0 +1,19 @@
+# VS Code
+.vscode/
+
+# Java build output
+*.class
+bin/
+out/
+target/
+build/
+
+# Other IDE files
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+
+# macOS
+.DS_Store

@@ -7,7 +7,7 @@ A simple Java application for managing employee information. This project is cur
 Clone the repository and enter the project folder:
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/delightfulll/Employee-Management-System.git
 cd Employee-Management-System
 ```
 
