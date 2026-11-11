@@ -1,7 +1,6 @@
 
 import dao.EmployeeDAO;
 import model.Employee;
-import java.time.LocalDate;
 
 public class Main {
 
@@ -9,48 +8,56 @@ public class Main {
 
         EmployeeDAO employeeDAO = new EmployeeDAO();
 
-        System.out.println("===== EMPLOYEE SEARCH TESTS =====");
+        int employeeID = 1;
 
-        // Test 1: Search by employee ID
-        System.out.println("\nTest 1: Search by Employee ID");
+        Employee employee = employeeDAO.getEmployeeByID(employeeID);
 
-        Employee employee1 = employeeDAO.getEmployeeByID(1);
-        displayEmployee(employee1);
+        if (employee == null) {
+            System.out.println("Employee not found.");
+            return;
+        }
 
-        // Test 2: Search by first and last name
-        System.out.println("\nTest 2: Search by Name");
+        String originalEmail = employee.getEmail();
 
-        Employee employee2 = employeeDAO.searchEmployeeByName(
-            "Snoopy", "Beagle"
+        System.out.println("Original email: " + originalEmail);
+
+        employee = new Employee(
+            employee.getEmpID(),
+            employee.getFname(),
+            employee.getLname(),
+            "test@example.com",
+            employee.getHireDate(),
+            employee.getSalary(),
+            employee.getSSN()
         );
-        displayEmployee(employee2);
 
-        // Test 3: Search by DOB
-        System.out.println("\nTest 3: Search by Date of Birth");
+        boolean updated = employeeDAO.updateEmployee(employee);
 
-        Employee employee3 = employeeDAO.searchEmployeeByDOB(
-            LocalDate.of(1995, 2, 17)
-        );
-        displayEmployee(employee3);
+        if (updated) {
+            System.out.println("Employee updated successfully!");
 
-        // Test 4: Search by SSN
-        System.out.println("\nTest 4: Search by SSN");
+            Employee updatedEmployee = employeeDAO.getEmployeeByID(employeeID);
 
-        Employee employee4 = employeeDAO.searchEmployeeBySSN(
-            "111-22-1111"
-        );
-        displayEmployee(employee4);
-    }
+            System.out.println("Updated email: " + updatedEmployee.getEmail());
 
-    public static void displayEmployee(Employee employee) {
+            updatedEmployee = new Employee(
+                updatedEmployee.getEmpID(),
+                updatedEmployee.getFname(),
+                updatedEmployee.getLname(),
+                originalEmail,
+                updatedEmployee.getHireDate(),
+                updatedEmployee.getSalary(),
+                updatedEmployee.getSSN()
+            );
 
-        if (employee != null) {
-            System.out.println("Employee found!");
-            System.out.println("ID: " + employee.getEmpID());
-            System.out.println("Name: " + employee.getFname()
-                    + " " + employee.getLname());
+            boolean restored = employeeDAO.updateEmployee(updatedEmployee);
+
+            if (restored) {
+                System.out.println("Original email restored successfully!");
+            }
+
         } else {
-            System.out.println("No matching employee found.");
+            System.out.println("Employee update failed.");
         }
     }
 }

@@ -143,4 +143,28 @@ public class EmployeeDAO {
 
         return null;
     }
+
+    public boolean updateEmployee(Employee employee) {
+
+        String sql = "UPDATE employees SET Fname = ?, Lname = ?, email = ?, "
+                   + "HireDate = ?, Salary = ? WHERE empID = ?";
+
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, employee.getFname());
+            statement.setString(2, employee.getLname());
+            statement.setString(3, employee.getEmail());
+            statement.setDate(4, java.sql.Date.valueOf(employee.getHireDate()));
+            statement.setBigDecimal(5, employee.getSalary());
+            statement.setInt(6, employee.getEmpID());
+
+            return statement.executeUpdate() > 0;
+
+        } catch (SQLException e) {
+            System.out.println("Error updating employee: " + e.getMessage());
+        }
+
+        return false;
+    }
 }
