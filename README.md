@@ -81,3 +81,23 @@ On Windows(Powershell):
 $env:DB_URL="your-jdbc-connection-url"
 $env:DB_USER="your-database-username"
 $env:DB_PASSWORD="your-database-password"
+
+
+### Starting the Application and Testing the Database Connection
+
+The project includes a startup script (`run.sh`) that configures the database connection and verifies database accessibility.
+
+On macOS/Linux, run:
+
+```bash
+chmod +x run.sh
+./run.sh
+
+The script will:
+1. Configure the database URL and username.
+2. Prompt the user to enter their database password securely.
+3. Compile the project using Maven.
+4. Generate the required dependency classpath automatically.
+5. Test the connection to the Aiven MySQL database.
+6. Display a confirmation message if the connection is successful.
+The script currently tests the database connection only. It does not launch the main application.

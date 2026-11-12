@@ -167,4 +167,45 @@ public class EmployeeDAO {
 
         return false;
     }
+
+    public boolean deleteEmployee(Connection connection, int empID)
+            throws SQLException {
+
+        String checkSQL = "SELECT empID FROM employees "
+                        + "WHERE empID = ? FOR UPDATE";
+
+        try (PreparedStatement checkStatement =
+                 connection.prepareStatement(checkSQL)) {
+
+            checkStatement.setInt(1, empID);
+
+            try (ResultSet result = checkStatement.executeQuery()) {
+
+                if (!result.next()) {
+                    return false;
+                }
+            }
+        }
+
+        String[] deleteSQL = {
+            "DELETE FROM payroll WHERE empID = ?",
+            "DELETE FROM employee_job_titles WHERE empID = ?",
+            "DELETE FROM employee_division WHERE empid = ?",
+            "DELETE FROM addresses WHERE empID = ?",
+            "DELETE FROM demographics WHERE empID = ?",
+            "DELETE FROM employees WHERE empID = ?"
+        };
+
+        for (String sql : deleteSQL) {
+
+            try (PreparedStatement statement =
+                     connection.prepareStatement(sql)) {
+
+                statement.setInt(1, empID);
+                statement.executeUpdate();
+            }
+        }
+
+        return true;
+    }
 }
