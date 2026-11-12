@@ -33,3 +33,51 @@ git push -u origin feature/your-task
 ```
 
 Open a pull request to merge your branch into `main`. Never merge directly into the main branch without opening a pull request.
+
+## Development Setup
+
+### Requirements
+
+- JDK 17 or later
+- Apache Maven
+- Git
+- An IDE such as VS Code or IntelliJ IDEA
+
+### Maven Dependencies
+
+This project uses Maven to manage Java dependencies and build the application.
+
+Required libraries, including MySQL Connector/J, are declared in `pom.xml` and downloaded automatically by Maven.
+
+After cloning the repository, compile the project using:
+
+```bash
+mvn clean compile
+
+### Database Configuration
+
+This project uses a MySQL database hosted through Aiven.
+
+### Environment Variables
+
+The application uses environment variables to securely access the database. Configure the following variables before running the application:
+
+- `DB_URL`: JDBC connection URL
+- `DB_USER`: Database username
+- `DB_PASSWORD`: Database password
+
+### Setting Up Environment Variables
+
+On macOS/Linux, configure the variables in your terminal:
+
+```bash
+export DB_URL="your-jdbc-connection-url"
+export DB_USER="your-database-username"
+read -s DB_PASSWORD
+export DB_PASSWORD
+
+On Windows(Powershell):
+
+$env:DB_URL="your-jdbc-connection-url"
+$env:DB_USER="your-database-username"
+$env:DB_PASSWORD="your-database-password"
