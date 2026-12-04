@@ -41,4 +41,30 @@ public abstract class AbstractScreen implements Screen {
     protected static String valueOrEmpty(String value) {
         return value == null ? "" : value;
     }
+
+    protected static String requireFormattedSsn(String value) {
+        String ssn = value == null ? "" : value.strip();
+        if (!ssn.matches("[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
+            throw new IllegalArgumentException(
+                    "Enter SSN in XXX-XX-XXXX format (e.g. 123-45-6789).");
+        }
+        return ssn;
+    }
+
+    protected static String requireFormattedPhone(String value, String label) {
+        String phone = value == null ? "" : value.strip();
+        if (!phone.matches("[0-9]{3}-[0-9]{3}-[0-9]{4}")) {
+            throw new IllegalArgumentException(
+                    "Enter " + label + " as a 10-digit number (XXX-XXX-XXXX).");
+        }
+        return phone;
+    }
+
+    protected static String requireValidZip(String value) {
+        String zip = value == null ? "" : value.strip();
+        if (!zip.matches("[0-9]{5}")) {
+            throw new IllegalArgumentException("Enter a valid 5-digit ZIP code.");
+        }
+        return zip;
+    }
 }

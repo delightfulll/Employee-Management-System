@@ -40,7 +40,7 @@ public final class CreateAccountScreen extends AbstractFormScreen {
     @Override
     protected JPanel buildFormBody() {
         username = new JTextField(22);
-        role = new JComboBox<>(new Role[] { Role.EMPLOYEE, Role.HR_ADMIN });
+        role = UiTheme.createComboBox(new Role[] { Role.EMPLOYEE, Role.HR_ADMIN });
         employeeId = new JTextField(22);
         password = new JPasswordField(22);
         confirmation = new JPasswordField(22);

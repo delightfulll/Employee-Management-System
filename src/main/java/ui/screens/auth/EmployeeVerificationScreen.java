@@ -31,13 +31,13 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
     protected JPanel buildFormBody() {
         firstName = new JTextField(22);
         lastName = new JTextField(22);
-        ssn = new JTextField(22);
+        ssn = UiTheme.createSsnField();
         employeeId = new JTextField(22);
 
         JPanel fields = new JPanel(new GridLayout(0, 1, 0, 6));
         UiTheme.addField(fields, "First name", firstName);
         UiTheme.addField(fields, "Last name", lastName);
-        UiTheme.addField(fields, "SSN (9 digits)", ssn);
+        UiTheme.addField(fields, "SSN (XXX-XX-XXXX)", ssn);
         UiTheme.addField(fields, "Employee ID (optional)", employeeId);
         return fields;
     }
@@ -57,15 +57,18 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
     private void submit() {
         String first = firstName.getText().strip();
         String last = lastName.getText().strip();
-        String socialSecurity = ssn.getText().strip();
         String idText = employeeId.getText().strip();
 
         if (first.isEmpty() || last.isEmpty()) {
             showError("First name and last name are required.");
             return;
         }
-        if (!socialSecurity.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
-            showError("Enter a valid 9-digit SSN.");
+
+        String socialSecurity;
+        try {
+            socialSecurity = requireFormattedSsn(ssn.getText());
+        } catch (IllegalArgumentException e) {
+            showError(e.getMessage());
             return;
         }
 

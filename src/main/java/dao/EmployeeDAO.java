@@ -416,6 +416,47 @@ public class EmployeeDAO {
         }
     }
 
+    public void updatePersonalDetails(Employee employee) throws SQLException {
+        String demographicsSql = """
+                INSERT INTO demographics
+                    (empID, DOB, phone, emergencyContactName, emergencyContactMobile)
+                VALUES (?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    DOB = VALUES(DOB),
+                    phone = VALUES(phone),
+                    emergencyContactName = VALUES(emergencyContactName),
+                    emergencyContactMobile = VALUES(emergencyContactMobile)
+                """;
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+
+            try {
+                try (PreparedStatement statement = connection.prepareStatement(demographicsSql)) {
+                    statement.setInt(1, employee.getEmpID());
+
+                    if (employee.getDOB() == null) {
+                        statement.setNull(2, java.sql.Types.DATE);
+                    } else {
+                        statement.setDate(2, java.sql.Date.valueOf(employee.getDOB()));
+                    }
+
+                    statement.setString(3, employee.getPhone());
+                    statement.setString(4, employee.getEmergencyContactName());
+                    statement.setString(5, employee.getEmergencyContactMobile());
+                    statement.executeUpdate();
+                }
+
+                saveAddress(connection, employee);
+
+                connection.commit();
+            } catch (SQLException | RuntimeException failure) {
+                rollback(connection, failure);
+                throw failure;
+            }
+        }
+    }
+
     private void saveAddress(Connection connection, Employee employee) throws SQLException {
         String street = clean(employee.getStreetAddress());
         String city = clean(employee.getCity());

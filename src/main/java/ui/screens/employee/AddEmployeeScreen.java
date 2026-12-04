@@ -10,9 +10,14 @@ import ui.screens.session.SessionDashboardScreen;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
-import java.awt.GridLayout;
+import java.awt.Dimension;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -57,22 +62,48 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         hireDate = new JTextField(22);
         salary = new JTextField(22);
         birthDate = new JTextField(22);
-        ssn = new JTextField(22);
+        ssn = UiTheme.createSsnField();
 
-        titles = new JComboBox<>();
+        titles = UiTheme.createComboBox();
         titleIds = List.copyOf(jobTitles.keySet());
         titleIds.forEach(id -> titles.addItem(id + " - " + jobTitles.get(id)));
+        titles.setPreferredSize(new Dimension(
+                first.getPreferredSize().width,
+                Math.max(first.getPreferredSize().height, 30)));
 
-        JPanel fields = new JPanel(new GridLayout(0, 2, 8, 6));
-        UiTheme.addField(fields, "First name", first);
-        UiTheme.addField(fields, "Last name", last);
-        UiTheme.addField(fields, "Email", email);
-        UiTheme.addField(fields, "Hire date (YYYY-MM-DD)", hireDate);
-        UiTheme.addField(fields, "Salary", salary);
-        UiTheme.addField(fields, "Date of birth (YYYY-MM-DD)", birthDate);
-        UiTheme.addField(fields, "SSN", ssn);
-        UiTheme.addField(fields, "Job title", titles);
+        JPanel fields = new JPanel(new GridBagLayout());
+        fields.setBackground(UiTheme.WHITE);
+
+        addAlignedRow(fields, 0, "First name", first);
+        addAlignedRow(fields, 1, "Last name", last);
+        addAlignedRow(fields, 2, "Email", email);
+        addAlignedRow(fields, 3, "Hire date (YYYY-MM-DD)", hireDate);
+        addAlignedRow(fields, 4, "Salary", salary);
+        addAlignedRow(fields, 5, "Date of birth (YYYY-MM-DD)", birthDate);
+        addAlignedRow(fields, 6, "SSN (XXX-XX-XXXX)", ssn);
+        addAlignedRow(fields, 7, "Job title", titles);
         return fields;
+    }
+
+    private static void addAlignedRow(JPanel panel, int row, String text, JComponent field) {
+        JLabel label = new JLabel(text);
+        label.setLabelFor(field);
+
+        GridBagConstraints labelGbc = new GridBagConstraints();
+        labelGbc.gridx = 0;
+        labelGbc.gridy = row;
+        labelGbc.anchor = GridBagConstraints.WEST;
+        labelGbc.insets = new Insets(4, 0, 4, 16);
+        panel.add(label, labelGbc);
+
+        GridBagConstraints fieldGbc = new GridBagConstraints();
+        fieldGbc.gridx = 1;
+        fieldGbc.gridy = row;
+        fieldGbc.weightx = 1.0;
+        fieldGbc.fill = GridBagConstraints.HORIZONTAL;
+        fieldGbc.anchor = GridBagConstraints.WEST;
+        fieldGbc.insets = new Insets(4, 0, 4, 0);
+        panel.add(field, fieldGbc);
     }
 
     @Override
@@ -107,10 +138,7 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
                 throw new IllegalArgumentException("Salary must be zero or greater.");
             }
 
-            String socialSecurity = ssn.getText().strip();
-            if (!socialSecurity.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
-                throw new IllegalArgumentException("Enter a 9-digit SSN.");
-            }
+            String socialSecurity = requireFormattedSsn(ssn.getText());
 
             Employee employee = new Employee(
                     0,

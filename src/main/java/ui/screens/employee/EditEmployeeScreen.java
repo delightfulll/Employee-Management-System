@@ -64,16 +64,16 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
                 employee.getHireDate() == null ? "" : employee.getHireDate().toString(), 22);
         salary = new JTextField(
                 employee.getSalary() == null ? "" : employee.getSalary().toString(), 22);
-        ssn = new JTextField(valueOrEmpty(employee.getSSN()), 22);
+        ssn = UiTheme.createSsnField(valueOrEmpty(employee.getSSN()));
         birthDate = new JTextField(
                 employee.getDOB() == null ? "" : employee.getDOB().toString(), 22);
-        phone = new JTextField(valueOrEmpty(employee.getPhone()), 22);
+        phone = UiTheme.createPhoneField(valueOrEmpty(employee.getPhone()));
         emergencyName = new JTextField(valueOrEmpty(employee.getEmergencyContactName()), 22);
-        emergencyMobile = new JTextField(valueOrEmpty(employee.getEmergencyContactMobile()), 22);
+        emergencyMobile = UiTheme.createPhoneField(valueOrEmpty(employee.getEmergencyContactMobile()));
         street = new JTextField(valueOrEmpty(employee.getStreetAddress()), 22);
         city = new JTextField(valueOrEmpty(employee.getCity()), 22);
         state = new JTextField(valueOrEmpty(employee.getState()), 22);
-        zip = new JTextField(valueOrEmpty(employee.getZip()), 22);
+        zip = UiTheme.createZipField(valueOrEmpty(employee.getZip()));
 
         JPanel fields = new JPanel(new GridLayout(0, 2, 8, 6));
         UiTheme.addField(fields, "First name", first);
@@ -81,7 +81,7 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         UiTheme.addField(fields, "Email", email);
         UiTheme.addField(fields, "Hire date (YYYY-MM-DD)", hireDate);
         UiTheme.addField(fields, "Salary", salary);
-        UiTheme.addField(fields, "SSN", ssn);
+        UiTheme.addField(fields, "SSN (XXX-XX-XXXX)", ssn);
         UiTheme.addField(fields, "Date of birth (YYYY-MM-DD)", birthDate);
         UiTheme.addField(fields, "Phone", phone);
         UiTheme.addField(fields, "Emergency contact name", emergencyName);
@@ -125,10 +125,7 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
             }
             employee.setSalary(pay);
 
-            String socialSecurity = required(ssn, "SSN");
-            if (!socialSecurity.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
-                throw new IllegalArgumentException("Enter a valid 9-digit SSN.");
-            }
+            String socialSecurity = requireFormattedSsn(required(ssn, "SSN"));
             employee.setSSN(socialSecurity);
 
             String dobText = birthDate.getText().strip();
@@ -137,14 +134,20 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
                 throw new IllegalArgumentException("Date of birth cannot be in the future.");
             }
 
+            String phoneText = phone.getText().strip();
+            String emergencyMobileText = emergencyMobile.getText().strip();
+            String zipText = zip.getText().strip();
+
             employee.setDOB(dob);
-            employee.setPhone(phone.getText().strip());
+            employee.setPhone(phoneText.isEmpty()
+                    ? "" : requireFormattedPhone(phoneText, "Phone"));
             employee.setEmergencyContactName(emergencyName.getText().strip());
-            employee.setEmergencyContactMobile(emergencyMobile.getText().strip());
+            employee.setEmergencyContactMobile(emergencyMobileText.isEmpty()
+                    ? "" : requireFormattedPhone(emergencyMobileText, "Emergency contact mobile"));
             employee.setStreetAddress(street.getText().strip());
             employee.setCity(city.getText().strip());
             employee.setState(state.getText().strip());
-            employee.setZip(zip.getText().strip());
+            employee.setZip(zipText.isEmpty() ? "" : requireValidZip(zipText));
 
             runRequest(
                     save,

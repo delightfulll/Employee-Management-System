@@ -48,7 +48,7 @@ public final class ReportsScreen extends AbstractFormScreen {
     protected JPanel buildFormBody() {
         boolean hr = session.role() == Role.HR_ADMIN;
 
-        report = new JComboBox<>();
+        report = UiTheme.createComboBox();
         report.addItem("New hires");
 
         if (hr) {

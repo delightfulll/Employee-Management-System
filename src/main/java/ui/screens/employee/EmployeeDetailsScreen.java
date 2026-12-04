@@ -12,11 +12,11 @@ import ui.screens.session.SessionDashboardScreen;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
+import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -65,14 +65,17 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
     protected JPanel buildFormBody() {
         boolean hrAdmin = session.role() == Role.HR_ADMIN;
 
-        JTextArea output = new JTextArea(formatEmployeeDetails(employee), 20, 55);
+        JEditorPane output = new JEditorPane("text/html", formatEmployeeDetailsHtml(employee));
         output.setEditable(false);
-        output.setLineWrap(true);
-        output.setWrapStyleWord(true);
+        output.setBackground(UiTheme.WHITE);
+        output.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
         output.setCaretPosition(0);
 
+        JScrollPane scroll = new JScrollPane(output);
+        scroll.setPreferredSize(new Dimension(560, 380));
+
         JPanel fields = new JPanel(new BorderLayout(0, 8));
-        fields.add(new JScrollPane(output), BorderLayout.CENTER);
+        fields.add(scroll, BorderLayout.CENTER);
 
         JLabel ssnLabel = new JLabel(maskSSN(employee.getSSN()));
         JButton eyeButton = createEyeToggleButton(ssnLabel, hrAdmin);
@@ -132,6 +135,13 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         });
 
         if (session.role() != Role.HR_ADMIN) {
+            if (ownRecord) {
+                JButton editMyInfo = UiTheme.createButton("Edit my info");
+                editMyInfo.addActionListener(event -> navigator.showScreen(
+                        new CompleteProfileScreen(navigator, session, employee, true)));
+                defaultBtn = editMyInfo;
+                return UiTheme.actions(editMyInfo, back);
+            }
             defaultBtn = back;
             return UiTheme.actions(back);
         }
@@ -228,48 +238,62 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                 "The employee could not be deleted. No partial deletion was committed.");
     }
 
-    private static String formatEmployeeDetails(Employee employee) {
+    private static String formatEmployeeDetailsHtml(Employee employee) {
         return """
-                EMPLOYEE INFORMATION
-
-                Employee ID: %s
-                First name: %s
-                Last name: %s
-                Email: %s
-                Hire date: %s
+                <html>
+                <body style="font-family: 'Avenir Next', sans-serif; font-size: 13px; color: #233044; margin: 0;">
+                <p style="margin-top: 0;"><b>EMPLOYEE INFORMATION</b></p>
+                <p>
+                Employee ID: %s<br>
+                First name: %s<br>
+                Last name: %s<br>
+                Email: %s<br>
+                Hire date: %s<br>
                 Salary: %s
+                </p>
 
-                PERSONAL INFORMATION
-
-                Date of birth: %s
+                <p><b>PERSONAL INFORMATION</b></p>
+                <p>
+                Date of birth: %s<br>
                 Phone: %s
+                </p>
 
-                EMERGENCY CONTACT
-
-                Contact name: %s
+                <p><b>EMERGENCY CONTACT</b></p>
+                <p>
+                Contact name: %s<br>
                 Contact mobile: %s
+                </p>
 
-                ADDRESS INFORMATION
-
-                Street address: %s
-                City: %s
-                State: %s
+                <p><b>ADDRESS INFORMATION</b></p>
+                <p style="margin-bottom: 0;">
+                Street address: %s<br>
+                City: %s<br>
+                State: %s<br>
                 ZIP code: %s
+                </p>
+                </body>
+                </html>
                 """.formatted(
                 employee.getEmpID(),
-                displayValue(employee.getFname()),
-                displayValue(employee.getLname()),
-                displayValue(employee.getEmail()),
-                displayValue(employee.getHireDate()),
-                displayValue(employee.getSalary()),
-                displayValue(employee.getDOB()),
-                displayValue(employee.getPhone()),
-                displayValue(employee.getEmergencyContactName()),
-                displayValue(employee.getEmergencyContactMobile()),
-                displayValue(employee.getStreetAddress()),
-                displayValue(employee.getCity()),
-                displayValue(employee.getState()),
-                displayValue(employee.getZip()));
+                escapeHtml(displayValue(employee.getFname())),
+                escapeHtml(displayValue(employee.getLname())),
+                escapeHtml(displayValue(employee.getEmail())),
+                escapeHtml(displayValue(employee.getHireDate())),
+                escapeHtml(displayValue(employee.getSalary())),
+                escapeHtml(displayValue(employee.getDOB())),
+                escapeHtml(displayValue(employee.getPhone())),
+                escapeHtml(displayValue(employee.getEmergencyContactName())),
+                escapeHtml(displayValue(employee.getEmergencyContactMobile())),
+                escapeHtml(displayValue(employee.getStreetAddress())),
+                escapeHtml(displayValue(employee.getCity())),
+                escapeHtml(displayValue(employee.getState())),
+                escapeHtml(displayValue(employee.getZip())));
+    }
+
+    private static String escapeHtml(String text) {
+        return text.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
     }
 
     private static String displayValue(Object value) {

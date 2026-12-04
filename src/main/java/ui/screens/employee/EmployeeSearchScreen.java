@@ -45,7 +45,7 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
     @Override
     protected JPanel buildFormBody() {
         String[] searchOptions = { "Employee ID", "Name", "Date of birth", "SSN" };
-        searchType = new JComboBox<>(searchOptions);
+        searchType = UiTheme.createComboBox(searchOptions);
         firstValue = new JTextField(22);
         secondValue = new JTextField(22);
 
@@ -66,13 +66,21 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
                 case "Employee ID" -> "Employee ID";
                 case "Name" -> "First name";
                 case "Date of birth" -> "Date of birth (YYYY-MM-DD)";
-                case "SSN" -> "SSN";
+                case "SSN" -> "SSN (XXX-XX-XXXX)";
                 default -> "Search value";
             });
 
             boolean nameSearch = "Name".equals(selected);
             secondLabel.setVisible(nameSearch);
             secondValue.setVisible(nameSearch);
+
+            if ("SSN".equals(selected)) {
+                UiTheme.installSsnFormatter(firstValue);
+            } else {
+                UiTheme.clearDocumentFilter(firstValue);
+            }
+            firstValue.setText("");
+            secondValue.setText("");
             navigator.packWindow();
         });
 
@@ -126,12 +134,9 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
                     request = () -> dao.searchEmployeesByDOB(dob);
                 }
                 case "SSN" -> {
-                    if (!value.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
-                        showError("Enter a valid 9-digit SSN.");
-                        return;
-                    }
+                    String formattedSsn = requireFormattedSsn(value);
                     subtitle = "SSN match";
-                    request = () -> dao.searchEmployeesBySSN(value);
+                    request = () -> dao.searchEmployeesBySSN(formattedSsn);
                 }
                 default -> {
                     showError("Select a valid search type.");
@@ -143,6 +148,9 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
             return;
         } catch (DateTimeParseException e) {
             showError("Enter the date of birth in YYYY-MM-DD format.");
+            return;
+        } catch (IllegalArgumentException e) {
+            showError(e.getMessage());
             return;
         }
 

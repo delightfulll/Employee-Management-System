@@ -1,6 +1,11 @@
 package ui.common;
 
 import javax.swing.*;
+import javax.swing.plaf.basic.BasicComboBoxUI;
+import javax.swing.text.AbstractDocument;
+import javax.swing.text.AttributeSet;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.DocumentFilter;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -179,10 +184,170 @@ public final class UiTheme {
         panel.add(field);
     }
 
+    public static <T> JComboBox<T> createComboBox() {
+        JComboBox<T> comboBox = new JComboBox<>();
+        styleComboBox(comboBox);
+        return comboBox;
+    }
+
+    public static <T> JComboBox<T> createComboBox(T[] items) {
+        JComboBox<T> comboBox = new JComboBox<>(items);
+        styleComboBox(comboBox);
+        return comboBox;
+    }
+
+    public static <T> void styleComboBox(JComboBox<T> comboBox) {
+        comboBox.setFont(REGULAR_FONT);
+        comboBox.setBackground(WHITE);
+        comboBox.setForeground(FOREGROUND);
+        comboBox.setBorder(BorderFactory.createLineBorder(BORDER));
+        comboBox.setUI(new BasicComboBoxUI() {
+            @Override
+            protected JButton createArrowButton() {
+                JButton button = new JButton("▾");
+                button.setFont(BOLD_FONT);
+                button.setForeground(ACCENT);
+                button.setBackground(WHITE);
+                button.setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+                button.setFocusPainted(false);
+                button.setContentAreaFilled(false);
+                button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+                return button;
+            }
+        });
+        comboBox.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(
+                    JList<?> list, Object value, int index, boolean isSelected, boolean cellHasFocus) {
+                JLabel label = (JLabel) super.getListCellRendererComponent(
+                        list, value, index, isSelected, cellHasFocus);
+                label.setFont(REGULAR_FONT);
+                label.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+                if (!isSelected) {
+                    label.setBackground(WHITE);
+                    label.setForeground(FOREGROUND);
+                }
+                return label;
+            }
+        });
+    }
+
     public static char[] takePassword(JPasswordField field) {
         char[] password = field.getPassword();
         field.setText("");
         return password;
+    }
+
+    public static JTextField createSsnField() {
+        return createSsnField("");
+    }
+
+    public static JTextField createSsnField(String initialValue) {
+        return createFormattedField(initialValue, UiTheme::formatSsnDigits);
+    }
+
+    public static JTextField createPhoneField() {
+        return createPhoneField("");
+    }
+
+    public static JTextField createPhoneField(String initialValue) {
+        return createFormattedField(initialValue, UiTheme::formatPhoneDigits);
+    }
+
+    public static JTextField createZipField() {
+        return createZipField("");
+    }
+
+    public static JTextField createZipField(String initialValue) {
+        return createFormattedField(initialValue, UiTheme::formatZipDigits);
+    }
+
+    private static JTextField createFormattedField(
+            String initialValue,
+            java.util.function.UnaryOperator<String> formatter) {
+        JTextField field = new JTextField(22);
+        if (field.getDocument() instanceof AbstractDocument doc) {
+            doc.setDocumentFilter(new DigitsDocumentFilter(formatter));
+        }
+        if (initialValue != null && !initialValue.isEmpty()) {
+            field.setText(formatter.apply(initialValue));
+        }
+        return field;
+    }
+
+    public static void installSsnFormatter(JTextField field) {
+        if (field.getDocument() instanceof AbstractDocument doc) {
+            doc.setDocumentFilter(new DigitsDocumentFilter(UiTheme::formatSsnDigits));
+        }
+    }
+
+    public static void clearDocumentFilter(JTextField field) {
+        if (field.getDocument() instanceof AbstractDocument doc) {
+            doc.setDocumentFilter(null);
+        }
+    }
+
+    private static String formatSsnDigits(String text) {
+        String digits = text.replaceAll("[^0-9]", "");
+        if (digits.length() > 9) {
+            digits = digits.substring(0, 9);
+        }
+        if (digits.length() <= 3) {
+            return digits;
+        }
+        if (digits.length() <= 5) {
+            return digits.substring(0, 3) + "-" + digits.substring(3);
+        }
+        return digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
+    }
+
+    private static String formatPhoneDigits(String text) {
+        String digits = text.replaceAll("[^0-9]", "");
+        if (digits.length() > 10) {
+            digits = digits.substring(0, 10);
+        }
+        if (digits.length() <= 3) {
+            return digits;
+        }
+        if (digits.length() <= 6) {
+            return digits.substring(0, 3) + "-" + digits.substring(3);
+        }
+        return digits.substring(0, 3) + "-" + digits.substring(3, 6) + "-" + digits.substring(6);
+    }
+
+    private static String formatZipDigits(String text) {
+        String digits = text.replaceAll("[^0-9]", "");
+        return digits.length() > 5 ? digits.substring(0, 5) : digits;
+    }
+
+    private static final class DigitsDocumentFilter extends DocumentFilter {
+        private final java.util.function.UnaryOperator<String> formatter;
+
+        private DigitsDocumentFilter(java.util.function.UnaryOperator<String> formatter) {
+            this.formatter = formatter;
+        }
+
+        @Override
+        public void insertString(FilterBypass fb, int offset, String string, AttributeSet attr)
+                throws BadLocationException {
+            replace(fb, offset, 0, string, attr);
+        }
+
+        @Override
+        public void replace(FilterBypass fb, int offset, int length, String text, AttributeSet attrs)
+                throws BadLocationException {
+            String current = fb.getDocument().getText(0, fb.getDocument().getLength());
+            String next = current.substring(0, offset)
+                    + (text == null ? "" : text)
+                    + current.substring(offset + length);
+            String formatted = formatter.apply(next);
+            fb.replace(0, fb.getDocument().getLength(), formatted, attrs);
+        }
+
+        @Override
+        public void remove(FilterBypass fb, int offset, int length) throws BadLocationException {
+            replace(fb, offset, length, "", null);
+        }
     }
 
     private static final class RoundedButton extends JButton {

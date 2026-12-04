@@ -69,10 +69,11 @@ public final class AccountService {
             throw new IllegalArgumentException("First name and last name are required.");
         }
 
-        String normalizedSsn = ssn == null ? "" : ssn.replaceAll("[^0-9]", "");
-        if (!normalizedSsn.matches("[0-9]{9}")) {
-            throw new IllegalArgumentException("Enter a valid 9-digit SSN.");
+        String rawSsn = ssn == null ? "" : ssn.strip();
+        if (!rawSsn.matches("[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
+            throw new IllegalArgumentException("Enter SSN in XXX-XX-XXXX format (e.g. 123-45-6789).");
         }
+        String normalizedSsn = rawSsn.replace("-", "");
 
         if (employeeId != null && employeeId <= 0) {
             throw new IllegalArgumentException("Enter a valid positive employee ID.");

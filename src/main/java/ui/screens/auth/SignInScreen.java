@@ -2,9 +2,12 @@ package ui.screens.auth;
 
 import auth.AccountSession;
 import auth.AccountSession.Role;
+import dao.EmployeeDAO;
+import model.Employee;
 import ui.common.AbstractFormScreen;
 import ui.common.ScreenNavigator;
 import ui.common.UiTheme;
+import ui.screens.employee.CompleteProfileScreen;
 import ui.screens.session.SessionDashboardScreen;
 
 import javax.swing.JButton;
@@ -49,7 +52,28 @@ public final class SignInScreen extends AbstractFormScreen {
                 username,
                 role,
                 () -> navigator.showScreen(new RoleMenuScreen(navigator, role)),
-                session -> navigator.showScreen(new SessionDashboardScreen(navigator, session)));
+                session -> {
+                    if (session.role() == Role.EMPLOYEE && session.employeeId() != null) {
+                        navigator.runRequest(
+                                new JButton(),
+                                () -> new EmployeeDAO().getEmployeeForEdit(session.employeeId()),
+                                emp -> {
+                                    if (CompleteProfileScreen.needsCompletion(emp)) {
+                                        navigator.showInfo(
+                                                "Some of your personal or emergency contact details are missing.\n"
+                                                        + "Please review and complete your information.");
+                                        navigator.showScreen(
+                                                new CompleteProfileScreen(navigator, session, emp));
+                                    } else {
+                                        navigator.showScreen(
+                                                new SessionDashboardScreen(navigator, session));
+                                    }
+                                },
+                                "Could not load your employee profile.");
+                    } else {
+                        navigator.showScreen(new SessionDashboardScreen(navigator, session));
+                    }
+                });
     }
 
     public static SignInScreen forManagement(ScreenNavigator navigator) {
