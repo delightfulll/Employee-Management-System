@@ -383,26 +383,42 @@ public final class AccountWindow extends JFrame {
         JButton load = new JButton("Load my information");
         JButton back = navigationButton("Back", () -> showSession(session));
 
+        Runnable loadAction = () -> runRequest(load,
+                () -> {
+                    EmployeeDAO dao = new EmployeeDAO();
+                    Employee employee = dao.getEmployeeByID(employeeId);
+                    if (employee == null) {
+                        return null;
+                    }
+                    Map<String, String> demographics = dao.getDemographicData(employeeId);
+                    return Map.entry(employee, demographics);
+                },
+                entry -> {
+                    if (entry == null) {
+                        showError("Your employee record could not be found.");
+                    } else {
+                        showEmployeeDetails(entry.getKey(), true, entry.getValue());
+                    }
+                },
+                "Your employee information could not be loaded.",
+                back);
+
+        load.addActionListener(event -> loadAction.run());
+
         showForm("My employee information",
                 new JPanel(new BorderLayout()),
                 load,
                 actions(load, back));
 
-        runRequest(load,
-                () -> new EmployeeDAO().getEmployeeByID(employeeId),
-                employee -> {
-                    if (employee == null) {
-                        showError("Your employee record could not be found.");
-                    } else {
-                        showEmployeeDetails(employee, true);
-                    }
-                },
-                "Your employee information could not be loaded.",
-                back);
+        loadAction.run();
     }
 
     private void showEmployeeDetails(Employee employee, boolean ownRecord) {
-        String details = """
+        showEmployeeDetails(employee, ownRecord, Map.of());
+    }
+
+    private void showEmployeeDetails(Employee employee, boolean ownRecord, Map<String, String> demographics) {
+        StringBuilder details = new StringBuilder("""
                 Employee ID: %d
                 Name: %s %s
                 Email: %s
@@ -414,9 +430,19 @@ public final class AccountWindow extends JFrame {
                 employee.getLname(),
                 employee.getEmail(),
                 employee.getHireDate(),
-                employee.getSalary());
+                employee.getSalary()));
 
-        JTextArea output = new JTextArea(details, 8, 35);
+        if (ownRecord) {
+            details.append("SSN: ").append(employee.getSSN()).append("\n\n");
+            details.append("--- Demographic Information ---\n");
+            if (demographics == null || demographics.isEmpty()) {
+                details.append("No demographic record on file.\n");
+            } else {
+                demographics.forEach((column, value) -> details.append(column).append(": ").append(value).append("\n"));
+            }
+        }
+
+        JTextArea output = new JTextArea(details.toString(), ownRecord ? 14 : 8, ownRecord ? 42 : 35);
         output.setEditable(false);
         output.setCaretPosition(0);
 
