@@ -8,6 +8,7 @@ import ui.common.ScreenNavigator;
 import ui.common.UiTheme;
 
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
@@ -17,11 +18,15 @@ import java.awt.GridLayout;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 public final class EditEmployeeScreen extends AbstractFormScreen {
     private final Employee employee;
     private final AccountSession session;
+    private final Map<Integer, String> divisions;
+    private final Integer currentDivisionId;
 
     private JTextField first;
     private JTextField last;
@@ -37,6 +42,8 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
     private JTextField city;
     private JTextField state;
     private JTextField zip;
+    private JComboBox<String> divisionBox;
+    private List<Integer> divisionIds;
 
     private JButton save;
     private JButton cancel;
@@ -44,10 +51,14 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
     public EditEmployeeScreen(
             ScreenNavigator navigator,
             Employee employee,
-            AccountSession session) {
+            AccountSession session,
+            Map<Integer, String> divisions,
+            Integer currentDivisionId) {
         super(navigator);
         this.employee = employee;
         this.session = session;
+        this.divisions = divisions;
+        this.currentDivisionId = currentDivisionId;
     }
 
     @Override
@@ -75,6 +86,23 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         state = new JTextField(valueOrEmpty(employee.getState()), 22);
         zip = UiTheme.createZipField(valueOrEmpty(employee.getZip()));
 
+        divisionBox = UiTheme.createComboBox();
+        divisionIds = new ArrayList<>();
+        divisionBox.addItem("— Unassigned —");
+        divisionIds.add(null);
+        int selectedIndex = 0;
+        for (Map.Entry<Integer, String> entry : divisions.entrySet()) {
+            divisionIds.add(entry.getKey());
+            divisionBox.addItem(entry.getValue());
+            if (entry.getKey().equals(currentDivisionId)) {
+                selectedIndex = divisionIds.size() - 1;
+            }
+        }
+        divisionBox.setSelectedIndex(selectedIndex);
+        divisionBox.setPreferredSize(new Dimension(
+                first.getPreferredSize().width,
+                Math.max(first.getPreferredSize().height, 30)));
+
         JPanel fields = new JPanel(new GridLayout(0, 2, 8, 6));
         UiTheme.addField(fields, "First name", first);
         UiTheme.addField(fields, "Last name", last);
@@ -90,6 +118,7 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         UiTheme.addField(fields, "City", city);
         UiTheme.addField(fields, "State abbreviation", state);
         UiTheme.addField(fields, "ZIP code", zip);
+        UiTheme.addField(fields, "Division", divisionBox);
 
         JScrollPane scroll = new JScrollPane(fields);
         scroll.setPreferredSize(new Dimension(570, 430));
@@ -149,9 +178,13 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
             employee.setState(state.getText().strip());
             employee.setZip(zipText.isEmpty() ? "" : requireValidZip(zipText));
 
+            Integer selectedDivisionId = divisionBox.getSelectedIndex() >= 0
+                    ? divisionIds.get(divisionBox.getSelectedIndex())
+                    : null;
+
             runRequest(
                     save,
-                    () -> new EmployeeDAO().updateEmployee(employee),
+                    () -> new EmployeeDAO().updateEmployee(employee, selectedDivisionId),
                     updated -> {
                         if (updated) {
                             showInfo("Employee information updated successfully.");

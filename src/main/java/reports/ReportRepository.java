@@ -19,7 +19,7 @@ public interface ReportRepository {
 
     record PayTotal(String group, BigDecimal grossPay) { }
 
-    record NewHire(String firstName, String lastName, LocalDate hireDate) { }
+    record NewHire(String firstName, String lastName, String jobTitle, String division, LocalDate hireDate) { }
 
     record TitleMember(Integer titleId, String title, int employeeId, String firstName, String lastName) { }
 }

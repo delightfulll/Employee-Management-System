@@ -59,9 +59,13 @@ public final class SessionDashboardScreen extends AbstractScreen {
 
             add.addActionListener(event -> runRequest(
                     add,
-                    new EmployeeDAO()::getJobTitles,
-                    titles -> navigator.showScreen(new AddEmployeeScreen(navigator, session, titles)),
-                    "The database could not load job titles.",
+                    () -> {
+                        EmployeeDAO dao = new EmployeeDAO();
+                        return new AddEmployeeData(dao.getJobTitles(), dao.getDivisions());
+                    },
+                    data -> navigator.showScreen(new AddEmployeeScreen(
+                            navigator, session, data.jobTitles(), data.divisions())),
+                    "The database could not load job titles and divisions.",
                     reports, viewEmployees, search, salaryManagement, logout));
 
             viewEmployees.addActionListener(event -> runRequest(
@@ -111,5 +115,8 @@ public final class SessionDashboardScreen extends AbstractScreen {
     @Override
     public JButton defaultButton() {
         return defaultBtn;
+    }
+
+    private record AddEmployeeData(Map<Integer, String> jobTitles, Map<Integer, String> divisions) {
     }
 }

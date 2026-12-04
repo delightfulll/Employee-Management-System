@@ -27,6 +27,7 @@ import java.util.Map;
 public final class AddEmployeeScreen extends AbstractFormScreen {
     private final AccountSession session;
     private final Map<Integer, String> jobTitles;
+    private final Map<Integer, String> divisions;
 
     private JTextField first;
     private JTextField last;
@@ -36,17 +37,21 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
     private JTextField birthDate;
     private JTextField ssn;
     private JComboBox<String> titles;
+    private JComboBox<String> divisionBox;
     private List<Integer> titleIds;
+    private List<Integer> divisionIds;
     private JButton save;
     private JButton back;
 
     public AddEmployeeScreen(
             ScreenNavigator navigator,
             AccountSession session,
-            Map<Integer, String> jobTitles) {
+            Map<Integer, String> jobTitles,
+            Map<Integer, String> divisions) {
         super(navigator);
         this.session = session;
         this.jobTitles = jobTitles;
+        this.divisions = divisions;
     }
 
     @Override
@@ -71,6 +76,13 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
                 first.getPreferredSize().width,
                 Math.max(first.getPreferredSize().height, 30)));
 
+        divisionBox = UiTheme.createComboBox();
+        divisionIds = List.copyOf(divisions.keySet());
+        divisionIds.forEach(id -> divisionBox.addItem(divisions.get(id)));
+        divisionBox.setPreferredSize(new Dimension(
+                first.getPreferredSize().width,
+                Math.max(first.getPreferredSize().height, 30)));
+
         JPanel fields = new JPanel(new GridBagLayout());
         fields.setBackground(UiTheme.WHITE);
 
@@ -82,6 +94,7 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         addAlignedRow(fields, 5, "Date of birth (YYYY-MM-DD)", birthDate);
         addAlignedRow(fields, 6, "SSN (XXX-XX-XXXX)", ssn);
         addAlignedRow(fields, 7, "Job title", titles);
+        addAlignedRow(fields, 8, "Division", divisionBox);
         return fields;
     }
 
@@ -150,10 +163,13 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
                     socialSecurity);
 
             int titleId = titleIds.get(titles.getSelectedIndex());
+            Integer divisionId = divisionIds.isEmpty() || divisionBox.getSelectedIndex() < 0
+                    ? null
+                    : divisionIds.get(divisionBox.getSelectedIndex());
 
             runRequest(
                     save,
-                    () -> new EmployeeDAO().addEmployee(employee, dob, titleId),
+                    () -> new EmployeeDAO().addEmployee(employee, dob, titleId, divisionId),
                     id -> {
                         showInfo("Employee added. Employee ID: " + id
                                 + "\nThey can now create their account from the Employee menu.");

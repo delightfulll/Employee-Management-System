@@ -61,7 +61,8 @@ public abstract class ReportMenu {
         List<ReportRepository.NewHire> hires = reports.newHires(start, end);
         showEmptyMessage(hires);
         for (var hire : hires) {
-            output.printf("%s | %s %s%n", hire.hireDate(), hire.firstName(), hire.lastName());
+            output.printf("%s | %s %s | %s | %s%n",
+                    hire.hireDate(), hire.firstName(), hire.lastName(), hire.jobTitle(), hire.division());
         }
     }
 

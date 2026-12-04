@@ -167,17 +167,38 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
     private void loadForEdit(JButton edit, JButton... otherButtons) {
         runRequest(
                 edit,
-                () -> new EmployeeDAO().getEmployeeForEdit(employee.getEmpID()),
-                loaded -> {
+                () -> {
+                    EmployeeDAO dao = new EmployeeDAO();
+                    Employee loaded = dao.getEmployeeForEdit(employee.getEmpID());
                     if (loaded == null) {
+                        return null;
+                    }
+                    return new EditEmployeeData(
+                            loaded,
+                            dao.getDivisions(),
+                            dao.getEmployeeDivisionId(employee.getEmpID()));
+                },
+                data -> {
+                    if (data == null) {
                         showError("The employee record could not be found.");
                         navigator.showScreen(new EmployeeSearchScreen(navigator, session));
                     } else {
-                        navigator.showScreen(new EditEmployeeScreen(navigator, loaded, session));
+                        navigator.showScreen(new EditEmployeeScreen(
+                                navigator,
+                                data.employee(),
+                                session,
+                                data.divisions(),
+                                data.currentDivisionId()));
                     }
                 },
                 "The employee information could not be loaded.",
                 otherButtons);
+    }
+
+    private record EditEmployeeData(
+            Employee employee,
+            Map<Integer, String> divisions,
+            Integer currentDivisionId) {
     }
 
     private void confirmDeleteEmployee() {

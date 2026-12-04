@@ -22,8 +22,8 @@ public class EmployeeDAO {
         Map<Integer, String> titles = new LinkedHashMap<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql);
-             ResultSet result = statement.executeQuery()) {
+                PreparedStatement statement = connection.prepareStatement(sql);
+                ResultSet result = statement.executeQuery()) {
 
             while (result.next()) {
                 titles.put(result.getInt("job_titleID"), result.getString("job_title"));
@@ -33,18 +33,53 @@ public class EmployeeDAO {
         return titles;
     }
 
+    public Map<Integer, String> getDivisions() throws SQLException {
+        String sql = "SELECT divID, Name FROM division ORDER BY Name, divID";
+        Map<Integer, String> divisions = new LinkedHashMap<>();
+
+        try (Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql);
+                ResultSet result = statement.executeQuery()) {
+
+            while (result.next()) {
+                divisions.put(result.getInt("divID"), result.getString("Name"));
+            }
+        }
+
+        return divisions;
+    }
+
+    public Integer getEmployeeDivisionId(int empID) throws SQLException {
+        String sql = "SELECT divID FROM employee_division WHERE empID = ? LIMIT 1";
+
+        try (Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, empID);
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getInt("divID") : null;
+            }
+        }
+    }
+
     public int addEmployee(Employee employee, LocalDate dob, int jobTitleID) throws SQLException {
+        return addEmployee(employee, dob, jobTitleID, null);
+    }
+
+    public int addEmployee(Employee employee, LocalDate dob, int jobTitleID, Integer divisionID)
+            throws SQLException {
         String employeeSql = "INSERT INTO employees (empID, Fname, Lname, email, HireDate, Salary, SSN) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?)";
         String demographicsSql = "INSERT INTO demographics (empID, DOB) VALUES (?, ?)";
         String jobTitleSql = "INSERT INTO employee_job_titles (empID, job_titleID) VALUES (?, ?)";
+        String divisionSql = "INSERT INTO employee_division (empID, divID) VALUES (?, ?)";
 
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
 
             try (PreparedStatement employeeStatement = connection.prepareStatement(employeeSql);
                  PreparedStatement demographicsStatement = connection.prepareStatement(demographicsSql);
-                 PreparedStatement jobTitleStatement = connection.prepareStatement(jobTitleSql)) {
+                 PreparedStatement jobTitleStatement = connection.prepareStatement(jobTitleSql);
+                 PreparedStatement divisionStatement = connection.prepareStatement(divisionSql)) {
 
                 employeeStatement.setString(2, employee.getFname());
                 employeeStatement.setString(3, employee.getLname());
@@ -79,6 +114,12 @@ public class EmployeeDAO {
                     jobTitleStatement.setInt(1, employeeID);
                     jobTitleStatement.executeUpdate();
 
+                    if (divisionID != null) {
+                        divisionStatement.setInt(1, employeeID);
+                        divisionStatement.setInt(2, divisionID);
+                        divisionStatement.executeUpdate();
+                    }
+
                     connection.commit();
                     return employeeID;
                 }
@@ -95,7 +136,7 @@ public class EmployeeDAO {
     private int nextEmployeeId(Connection connection) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
                 "SELECT COALESCE(MAX(empID), 0) + 1 FROM employees");
-             ResultSet result = statement.executeQuery()) {
+                ResultSet result = statement.executeQuery()) {
 
             result.next();
             return result.getInt(1);
@@ -119,7 +160,7 @@ public class EmployeeDAO {
                 + "FROM employees WHERE empID = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setInt(1, empID);
 
@@ -143,7 +184,8 @@ public class EmployeeDAO {
                 result.getString("Lname"),
                 result.getString("email"),
                 result.getDate("HireDate") == null
-                        ? null : result.getDate("HireDate").toLocalDate(),
+                        ? null
+                        : result.getDate("HireDate").toLocalDate(),
                 result.getBigDecimal("Salary"),
                 result.getString("SSN"));
     }
@@ -153,7 +195,7 @@ public class EmployeeDAO {
                 + "FROM employees WHERE Fname = ? AND Lname = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, firstName);
             statement.setString(2, lastName);
@@ -179,7 +221,7 @@ public class EmployeeDAO {
                 + "WHERE d.DOB = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setDate(1, java.sql.Date.valueOf(dob));
 
@@ -201,7 +243,7 @@ public class EmployeeDAO {
                 + "FROM employees WHERE SSN = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, ssn);
 
@@ -251,12 +293,13 @@ public class EmployeeDAO {
                 WHERE %s
                 GROUP BY e.empID, e.Fname, e.Lname, e.email, e.HireDate, e.Salary, e.SSN
                 ORDER BY e.Lname, e.Fname, e.empID
-                """.formatted(whereClause);
+                """
+                .formatted(whereClause);
 
         List<EmployeeSearchResult> results = new ArrayList<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             for (int i = 0; i < params.length; i++) {
                 statement.setObject(i + 1, params[i]);
@@ -279,7 +322,7 @@ public class EmployeeDAO {
         Map<String, String> data = new LinkedHashMap<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setInt(1, empID);
 
@@ -318,7 +361,7 @@ public class EmployeeDAO {
                 """;
 
         try (Connection connection = DatabaseConnection.getConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+                PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setInt(1, empID);
 
@@ -347,6 +390,10 @@ public class EmployeeDAO {
     }
 
     public boolean updateEmployee(Employee employee) throws SQLException {
+        return updateEmployee(employee, null);
+    }
+
+    public boolean updateEmployee(Employee employee, Integer divisionID) throws SQLException {
         String employeeSql = """
                 UPDATE employees
                 SET Fname = ?, Lname = ?, email = ?, HireDate = ?, Salary = ?, SSN = ?
@@ -405,6 +452,20 @@ public class EmployeeDAO {
                 }
 
                 saveAddress(connection, employee);
+
+                if (divisionID != null) {
+                    try (PreparedStatement deleteDiv = connection.prepareStatement(
+                            "DELETE FROM employee_division WHERE empID = ?")) {
+                        deleteDiv.setInt(1, employee.getEmpID());
+                        deleteDiv.executeUpdate();
+                    }
+                    try (PreparedStatement insertDiv = connection.prepareStatement(
+                            "INSERT INTO employee_division (empID, divID) VALUES (?, ?)")) {
+                        insertDiv.setInt(1, employee.getEmpID());
+                        insertDiv.setInt(2, divisionID);
+                        insertDiv.executeUpdate();
+                    }
+                }
 
                 connection.commit();
                 return true;
