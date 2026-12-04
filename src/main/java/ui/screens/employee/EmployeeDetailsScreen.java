@@ -1,0 +1,280 @@
+package ui.screens.employee;
+
+import auth.AccountSession;
+import auth.AccountSession.Role;
+import dao.EmployeeDAO;
+import model.Employee;
+import ui.common.AbstractFormScreen;
+import ui.common.ScreenNavigator;
+import ui.common.UiTheme;
+import ui.screens.session.SessionDashboardScreen;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import java.awt.BorderLayout;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.util.Map;
+
+public final class EmployeeDetailsScreen extends AbstractFormScreen {
+    private final Employee employee;
+    private final boolean ownRecord;
+    private final AccountSession session;
+
+    private JButton defaultBtn;
+
+    public EmployeeDetailsScreen(
+            ScreenNavigator navigator,
+            Employee employee,
+            boolean ownRecord,
+            Map<String, String> demographics,
+            AccountSession session) {
+        super(navigator);
+        this.employee = employee;
+        this.ownRecord = ownRecord;
+        this.session = session;
+    }
+
+    @Override
+    public String title() {
+        if (session.role() != Role.HR_ADMIN && ownRecord) {
+            return "My employee information";
+        }
+        return "Employee details";
+    }
+
+    @Override
+    protected JPanel buildFormBody() {
+        boolean hrAdmin = session.role() == Role.HR_ADMIN;
+
+        JTextArea output = new JTextArea(formatEmployeeDetails(employee), 20, 55);
+        output.setEditable(false);
+        output.setLineWrap(true);
+        output.setWrapStyleWord(true);
+        output.setCaretPosition(0);
+
+        JPanel fields = new JPanel(new BorderLayout(0, 8));
+        fields.add(new JScrollPane(output), BorderLayout.CENTER);
+
+        JLabel ssnLabel = new JLabel(maskSSN(employee.getSSN()));
+        JButton eyeButton = createEyeToggleButton(ssnLabel, hrAdmin);
+
+        JPanel ssnPanel = new JPanel(new BorderLayout(8, 0));
+        ssnPanel.add(new JLabel("SSN:"), BorderLayout.WEST);
+        ssnPanel.add(ssnLabel, BorderLayout.CENTER);
+        ssnPanel.add(eyeButton, BorderLayout.EAST);
+
+        fields.add(ssnPanel, BorderLayout.SOUTH);
+        return fields;
+    }
+
+    private JButton createEyeToggleButton(JLabel ssnLabel, boolean hrAdmin) {
+        JButton eyeButton = new JButton();
+        eyeButton.setIcon(new UiTheme.EyeIcon(false));
+        eyeButton.setToolTipText("View SSN");
+        eyeButton.setPreferredSize(new Dimension(28, 28));
+        eyeButton.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
+        eyeButton.setBorderPainted(false);
+        eyeButton.setContentAreaFilled(false);
+        eyeButton.setFocusPainted(false);
+        eyeButton.setOpaque(false);
+        eyeButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+
+        eyeButton.addActionListener(event -> {
+            if (!hrAdmin && !ownRecord) {
+                showError("You can only view your own full Social Security Number. "
+                        + "Viewing other employees' SSNs is restricted to HR administrators.");
+                return;
+            }
+
+            boolean currentlyMasked = ssnLabel.getText().equals(maskSSN(employee.getSSN()));
+            if (currentlyMasked) {
+                ssnLabel.setText(displayValue(employee.getSSN()));
+                eyeButton.setIcon(new UiTheme.EyeIcon(true));
+                eyeButton.setToolTipText("Hide SSN");
+            } else {
+                ssnLabel.setText(maskSSN(employee.getSSN()));
+                eyeButton.setIcon(new UiTheme.EyeIcon(false));
+                eyeButton.setToolTipText("View SSN");
+            }
+        });
+        return eyeButton;
+    }
+
+    @Override
+    protected JPanel buildActionBar() {
+        JButton back = UiTheme.smallNavigationButton("Back", "←", () -> {
+            if (ownRecord) {
+                navigator.showScreen(new SessionDashboardScreen(navigator, session));
+            } else {
+                navigator.showScreen(new EmployeeSearchScreen(navigator, session));
+            }
+        });
+
+        if (session.role() != Role.HR_ADMIN) {
+            defaultBtn = back;
+            return UiTheme.actions(back);
+        }
+
+        JButton edit = UiTheme.createButton("Edit employee");
+        JButton delete = UiTheme.createButton("Delete employee");
+
+        Dimension buttonSize = new Dimension(180, 45);
+        edit.setPreferredSize(buttonSize);
+        edit.setMinimumSize(buttonSize);
+        edit.setMaximumSize(buttonSize);
+        delete.setPreferredSize(buttonSize);
+        delete.setMinimumSize(buttonSize);
+        delete.setMaximumSize(buttonSize);
+
+        edit.addActionListener(event -> loadForEdit(edit, back, delete));
+        delete.addActionListener(event -> confirmDeleteEmployee());
+
+        defaultBtn = edit;
+        return UiTheme.actions(edit, delete, back);
+    }
+
+    private void loadForEdit(JButton edit, JButton... otherButtons) {
+        runRequest(
+                edit,
+                () -> new EmployeeDAO().getEmployeeForEdit(employee.getEmpID()),
+                loaded -> {
+                    if (loaded == null) {
+                        showError("The employee record could not be found.");
+                        navigator.showScreen(new EmployeeSearchScreen(navigator, session));
+                    } else {
+                        navigator.showScreen(new EditEmployeeScreen(navigator, loaded, session));
+                    }
+                },
+                "The employee information could not be loaded.",
+                otherButtons);
+    }
+
+    private void confirmDeleteEmployee() {
+        String message = """
+                Are you sure you want to permanently delete this employee?
+
+                Employee: %s %s
+                Employee ID: %d
+
+                WARNING: This action cannot be undone.
+
+                The employee's information, payroll history, address,
+                demographic records, job-title assignments, division
+                assignments, and linked employee login account will be deleted.
+                """.formatted(employee.getFname(), employee.getLname(), employee.getEmpID());
+
+        JButton deleteButton = UiTheme.createButton("Delete employee");
+        JButton cancelButton = UiTheme.createButton("Cancel");
+
+        JOptionPane optionPane = new JOptionPane(
+                message,
+                JOptionPane.WARNING_MESSAGE,
+                JOptionPane.DEFAULT_OPTION,
+                null,
+                new Object[] { deleteButton, cancelButton },
+                cancelButton);
+
+        JDialog dialog = optionPane.createDialog(
+                navigator.parentFrame(),
+                "Confirm permanent employee deletion");
+
+        deleteButton.addActionListener(event -> {
+            optionPane.setValue(deleteButton);
+            dialog.dispose();
+        });
+        cancelButton.addActionListener(event -> {
+            optionPane.setValue(cancelButton);
+            dialog.dispose();
+        });
+
+        dialog.setVisible(true);
+        if (optionPane.getValue() != deleteButton) {
+            return;
+        }
+
+        runRequest(
+                deleteButton,
+                () -> new EmployeeDAO().deleteEmployee(employee.getEmpID()),
+                deleted -> {
+                    if (deleted) {
+                        showInfo("Employee " + employee.getEmpID()
+                                + " and associated records were permanently deleted.");
+                        navigator.showScreen(new EmployeeSearchScreen(navigator, session));
+                    } else {
+                        showError("The employee record could not be found or was already deleted.");
+                    }
+                },
+                "The employee could not be deleted. No partial deletion was committed.");
+    }
+
+    private static String formatEmployeeDetails(Employee employee) {
+        return """
+                EMPLOYEE INFORMATION
+
+                Employee ID: %s
+                First name: %s
+                Last name: %s
+                Email: %s
+                Hire date: %s
+                Salary: %s
+
+                PERSONAL INFORMATION
+
+                Date of birth: %s
+                Phone: %s
+
+                EMERGENCY CONTACT
+
+                Contact name: %s
+                Contact mobile: %s
+
+                ADDRESS INFORMATION
+
+                Street address: %s
+                City: %s
+                State: %s
+                ZIP code: %s
+                """.formatted(
+                employee.getEmpID(),
+                displayValue(employee.getFname()),
+                displayValue(employee.getLname()),
+                displayValue(employee.getEmail()),
+                displayValue(employee.getHireDate()),
+                displayValue(employee.getSalary()),
+                displayValue(employee.getDOB()),
+                displayValue(employee.getPhone()),
+                displayValue(employee.getEmergencyContactName()),
+                displayValue(employee.getEmergencyContactMobile()),
+                displayValue(employee.getStreetAddress()),
+                displayValue(employee.getCity()),
+                displayValue(employee.getState()),
+                displayValue(employee.getZip()));
+    }
+
+    private static String displayValue(Object value) {
+        return (value == null || value.toString().isBlank()) ? "Not provided" : value.toString();
+    }
+
+    private static String maskSSN(String ssn) {
+        if (ssn == null || ssn.isBlank()) {
+            return "Not provided";
+        }
+        String digits = ssn.replaceAll("[^0-9]", "");
+        if (digits.length() != 9) {
+            return "*********";
+        }
+        return "***-**-" + digits.substring(5);
+    }
+
+    @Override
+    public JButton defaultButton() {
+        return defaultBtn;
+    }
+}

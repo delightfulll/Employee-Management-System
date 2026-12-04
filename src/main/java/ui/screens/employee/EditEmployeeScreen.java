@@ -1,0 +1,176 @@
+package ui.screens.employee;
+
+import auth.AccountSession;
+import dao.EmployeeDAO;
+import model.Employee;
+import ui.common.AbstractFormScreen;
+import ui.common.ScreenNavigator;
+import ui.common.UiTheme;
+
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.GridLayout;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Map;
+
+public final class EditEmployeeScreen extends AbstractFormScreen {
+    private final Employee employee;
+    private final AccountSession session;
+
+    private JTextField first;
+    private JTextField last;
+    private JTextField email;
+    private JTextField hireDate;
+    private JTextField salary;
+    private JTextField ssn;
+    private JTextField birthDate;
+    private JTextField phone;
+    private JTextField emergencyName;
+    private JTextField emergencyMobile;
+    private JTextField street;
+    private JTextField city;
+    private JTextField state;
+    private JTextField zip;
+
+    private JButton save;
+    private JButton cancel;
+
+    public EditEmployeeScreen(
+            ScreenNavigator navigator,
+            Employee employee,
+            AccountSession session) {
+        super(navigator);
+        this.employee = employee;
+        this.session = session;
+    }
+
+    @Override
+    public String title() {
+        return "Edit employee | ID " + employee.getEmpID();
+    }
+
+    @Override
+    protected JPanel buildFormBody() {
+        first = new JTextField(employee.getFname(), 22);
+        last = new JTextField(employee.getLname(), 22);
+        email = new JTextField(employee.getEmail(), 22);
+        hireDate = new JTextField(
+                employee.getHireDate() == null ? "" : employee.getHireDate().toString(), 22);
+        salary = new JTextField(
+                employee.getSalary() == null ? "" : employee.getSalary().toString(), 22);
+        ssn = new JTextField(valueOrEmpty(employee.getSSN()), 22);
+        birthDate = new JTextField(
+                employee.getDOB() == null ? "" : employee.getDOB().toString(), 22);
+        phone = new JTextField(valueOrEmpty(employee.getPhone()), 22);
+        emergencyName = new JTextField(valueOrEmpty(employee.getEmergencyContactName()), 22);
+        emergencyMobile = new JTextField(valueOrEmpty(employee.getEmergencyContactMobile()), 22);
+        street = new JTextField(valueOrEmpty(employee.getStreetAddress()), 22);
+        city = new JTextField(valueOrEmpty(employee.getCity()), 22);
+        state = new JTextField(valueOrEmpty(employee.getState()), 22);
+        zip = new JTextField(valueOrEmpty(employee.getZip()), 22);
+
+        JPanel fields = new JPanel(new GridLayout(0, 2, 8, 6));
+        UiTheme.addField(fields, "First name", first);
+        UiTheme.addField(fields, "Last name", last);
+        UiTheme.addField(fields, "Email", email);
+        UiTheme.addField(fields, "Hire date (YYYY-MM-DD)", hireDate);
+        UiTheme.addField(fields, "Salary", salary);
+        UiTheme.addField(fields, "SSN", ssn);
+        UiTheme.addField(fields, "Date of birth (YYYY-MM-DD)", birthDate);
+        UiTheme.addField(fields, "Phone", phone);
+        UiTheme.addField(fields, "Emergency contact name", emergencyName);
+        UiTheme.addField(fields, "Emergency contact mobile", emergencyMobile);
+        UiTheme.addField(fields, "Street address", street);
+        UiTheme.addField(fields, "City", city);
+        UiTheme.addField(fields, "State abbreviation", state);
+        UiTheme.addField(fields, "ZIP code", zip);
+
+        JScrollPane scroll = new JScrollPane(fields);
+        scroll.setPreferredSize(new Dimension(570, 430));
+
+        JPanel content = new JPanel(new BorderLayout());
+        content.add(scroll, BorderLayout.CENTER);
+        return content;
+    }
+
+    @Override
+    protected JPanel buildActionBar() {
+        save = UiTheme.createButton("Save changes");
+        cancel = UiTheme.smallNavigationButton(
+                "Cancel",
+                "←",
+                () -> navigator.showScreen(new EmployeeDetailsScreen(
+                        navigator, employee, false, Map.of(), session)));
+
+        save.addActionListener(event -> submit());
+        return UiTheme.actions(save, cancel);
+    }
+
+    private void submit() {
+        try {
+            employee.setFname(required(first, "First name"));
+            employee.setLname(required(last, "Last name"));
+            employee.setEmail(required(email, "Email"));
+            employee.setHireDate(LocalDate.parse(required(hireDate, "Hire date")));
+
+            BigDecimal pay = new BigDecimal(required(salary, "Salary"));
+            if (pay.signum() < 0) {
+                throw new IllegalArgumentException("Salary must be zero or greater.");
+            }
+            employee.setSalary(pay);
+
+            String socialSecurity = required(ssn, "SSN");
+            if (!socialSecurity.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
+                throw new IllegalArgumentException("Enter a valid 9-digit SSN.");
+            }
+            employee.setSSN(socialSecurity);
+
+            String dobText = birthDate.getText().strip();
+            LocalDate dob = dobText.isEmpty() ? null : LocalDate.parse(dobText);
+            if (dob != null && dob.isAfter(LocalDate.now())) {
+                throw new IllegalArgumentException("Date of birth cannot be in the future.");
+            }
+
+            employee.setDOB(dob);
+            employee.setPhone(phone.getText().strip());
+            employee.setEmergencyContactName(emergencyName.getText().strip());
+            employee.setEmergencyContactMobile(emergencyMobile.getText().strip());
+            employee.setStreetAddress(street.getText().strip());
+            employee.setCity(city.getText().strip());
+            employee.setState(state.getText().strip());
+            employee.setZip(zip.getText().strip());
+
+            runRequest(
+                    save,
+                    () -> new EmployeeDAO().updateEmployee(employee),
+                    updated -> {
+                        if (updated) {
+                            showInfo("Employee information updated successfully.");
+                            navigator.showScreen(new EmployeeDetailsScreen(
+                                    navigator, employee, false, Map.of(), session));
+                        } else {
+                            showError("The employee record could not be updated.");
+                        }
+                    },
+                    "The employee information could not be saved.",
+                    cancel);
+        } catch (DateTimeParseException e) {
+            showError("Enter dates in YYYY-MM-DD format.");
+        } catch (NumberFormatException e) {
+            showError("Enter a valid numeric salary.");
+        } catch (IllegalArgumentException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    @Override
+    public JButton defaultButton() {
+        return save;
+    }
+}

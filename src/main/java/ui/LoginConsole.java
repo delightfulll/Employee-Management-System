@@ -105,7 +105,8 @@ public final class LoginConsole {
         } catch (IllegalArgumentException | IllegalStateException e) {
             console.printf("%s%n", e.getMessage());
         } catch (SQLException e) {
-            console.printf("Account creation failed. Check that the username is available, the employee ID exists if supplied, and the database user can insert into app_accounts.%n");
+            console.printf(
+                    "Account creation failed. Check that the username is available, the employee ID exists if supplied, and the database user can insert into app_accounts.%n");
         } finally {
             Arrays.fill(password, '\0');
             if (confirmation != null) {

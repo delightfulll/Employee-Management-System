@@ -1,0 +1,103 @@
+package ui.screens.session;
+
+import auth.AccountSession;
+import auth.AccountSession.Role;
+import dao.EmployeeDAO;
+import model.Employee;
+import ui.SalaryAdjustmentWindow;
+import ui.common.AbstractScreen;
+import ui.common.ScreenNavigator;
+import ui.common.UiTheme;
+import ui.screens.auth.WelcomeScreen;
+import ui.screens.employee.AddEmployeeScreen;
+import ui.screens.employee.EmployeeDetailsScreen;
+import ui.screens.employee.EmployeeSearchScreen;
+import ui.screens.reports.ReportsScreen;
+
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import java.util.Map;
+
+public final class SessionDashboardScreen extends AbstractScreen {
+    private final AccountSession session;
+    private JButton defaultBtn;
+
+    public SessionDashboardScreen(ScreenNavigator navigator, AccountSession session) {
+        super(navigator);
+        this.session = session;
+    }
+
+    @Override
+    public String title() {
+        return "Hello, " + session.displayName() + "!";
+    }
+
+    @Override
+    public JPanel buildContent() {
+        JButton reports = UiTheme.navigationButton(
+                "Reports",
+                () -> navigator.showScreen(new ReportsScreen(navigator, session)));
+
+        JButton logout = UiTheme.smallNavigationButton(
+                "Log out",
+                "↪",
+                () -> navigator.showScreen(new WelcomeScreen(navigator)));
+
+        defaultBtn = reports;
+
+        if (session.role() == Role.HR_ADMIN) {
+            JButton add = UiTheme.navigationButton("Add an employee", () -> { });
+            JButton search = UiTheme.navigationButton(
+                    "Search employees",
+                    () -> navigator.showScreen(new EmployeeSearchScreen(navigator, session)));
+            JButton salaryManagement = UiTheme.navigationButton(
+                    "Manage salary increases",
+                    () -> SalaryAdjustmentWindow.open(navigator.parentFrame(), session));
+
+            add.addActionListener(event -> runRequest(
+                    add,
+                    new EmployeeDAO()::getJobTitles,
+                    titles -> navigator.showScreen(new AddEmployeeScreen(navigator, session, titles)),
+                    "The database could not load job titles.",
+                    reports, search, logout));
+
+            return UiTheme.navigationOptions(reports, add, search, salaryManagement, logout);
+        }
+
+        JButton myInformation = UiTheme.navigationButton("My information", () -> { });
+        JButton search = UiTheme.navigationButton(
+                "Search employees",
+                () -> navigator.showScreen(new EmployeeSearchScreen(navigator, session)));
+
+        myInformation.addActionListener(event -> loadMyInformation(myInformation, reports, search, logout));
+
+        return UiTheme.navigationOptions(reports, myInformation, search, logout);
+    }
+
+    private void loadMyInformation(JButton trigger, JButton... otherButtons) {
+        Integer employeeId = session.employeeId();
+        if (employeeId == null || employeeId <= 0) {
+            showError("Your account is not linked to a valid employee record.");
+            return;
+        }
+
+        runRequest(
+                trigger,
+                () -> new EmployeeDAO().getEmployeeForEdit(employeeId),
+                (Employee employee) -> {
+                    if (employee == null) {
+                        showError("Your employee record could not be found.");
+                    } else {
+                        navigator.showScreen(new EmployeeDetailsScreen(
+                                navigator, employee, true, Map.of(), session));
+                    }
+                },
+                "Your employee information could not be loaded.",
+                otherButtons);
+    }
+
+    @Override
+    public JButton defaultButton() {
+        return defaultBtn;
+    }
+}
