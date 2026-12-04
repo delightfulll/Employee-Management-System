@@ -48,8 +48,10 @@ public final class SessionDashboardScreen extends AbstractScreen {
         defaultBtn = reports;
 
         if (session.role() == Role.HR_ADMIN) {
-            JButton add = UiTheme.navigationButton("Add an employee", () -> { });
-            JButton viewEmployees = UiTheme.navigationButton("View employees", () -> { });
+            JButton add = UiTheme.navigationButton("Add an employee", () -> {
+            });
+            JButton viewEmployees = UiTheme.navigationButton("View employees", () -> {
+            });
             JButton search = UiTheme.navigationButton(
                     "Search employees",
                     () -> navigator.showScreen(new EmployeeSearchScreen(navigator, session)));
@@ -80,7 +82,8 @@ public final class SessionDashboardScreen extends AbstractScreen {
                     reports, add, viewEmployees, search, salaryManagement, logout);
         }
 
-        JButton myInformation = UiTheme.navigationButton("My information", () -> { });
+        JButton myInformation = UiTheme.navigationButton("My information", () -> {
+        });
         JButton search = UiTheme.navigationButton(
                 "Search employees",
                 () -> navigator.showScreen(new EmployeeSearchScreen(navigator, session)));
