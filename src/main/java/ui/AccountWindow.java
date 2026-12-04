@@ -146,6 +146,7 @@ public final class AccountWindow extends JFrame {
         JTextField employeeId = new JTextField(22);
         JPasswordField password = new JPasswordField(22);
         JPasswordField confirmation = new JPasswordField(22);
+
         role.addActionListener(event -> employeeId.setEnabled(role.getSelectedItem() == Role.EMPLOYEE));
 
         JPanel fields = new JPanel(new GridLayout(0, 1, 0, 6));
@@ -243,12 +244,215 @@ public final class AccountWindow extends JFrame {
             JButton search = navigationButton("Search employees", () -> showEmployeeSearch(session));
 
             buttons.add(add);
+            buttons.add(search);
+
             add.addActionListener(event -> runRequest(add, new EmployeeDAO()::getJobTitles,
-                    titles -> showAddEmployee(session, titles), "The database could not load job titles.", reports, logout));
+                    titles -> showAddEmployee(session, titles),
+                    "The database could not load job titles.", reports, search, logout));
+        } else {
+            JButton myInformation = navigationButton(
+                    "My information", () -> showMyInformation(session));
+
+            buttons.add(myInformation);
         }
+
         buttons.add(logout);
 
         showPanel("Signed in as " + session.username(), buttons, reports);
+    }
+
+    private void showEmployeeSearch(AccountSession session) {
+        JComboBox<String> searchType = new JComboBox<>(
+                new String[] { "Employee ID", "Name", "Date of birth", "SSN" });
+
+        JTextField firstValue = new JTextField(22);
+        JTextField secondValue = new JTextField(22);
+
+        JLabel firstLabel = new JLabel("Employee ID");
+        JLabel secondLabel = new JLabel("Last name");
+
+        JPanel fields = new JPanel(new GridLayout(0, 1, 0, 6));
+
+        addField(fields, "Search by", searchType);
+        addField(fields, firstLabel, firstValue);
+        addField(fields, secondLabel, secondValue);
+
+        secondLabel.setVisible(false);
+        secondValue.setVisible(false);
+
+        searchType.addActionListener(event -> {
+            String selected = (String) searchType.getSelectedItem();
+
+            firstLabel.setText(switch (selected) {
+                case "Employee ID" -> "Employee ID";
+                case "Name" -> "First name";
+                case "Date of birth" -> "Date of birth (YYYY-MM-DD)";
+                case "SSN" -> "SSN";
+                default -> "Search value";
+            });
+
+            boolean nameSearch = "Name".equals(selected);
+
+            secondLabel.setVisible(nameSearch);
+            secondValue.setVisible(nameSearch);
+
+            pack();
+        });
+
+        JButton search = new JButton("Search");
+        JButton back = navigationButton("Back", () -> showSession(session));
+
+        search.addActionListener(event -> {
+            String selected = (String) searchType.getSelectedItem();
+            String value = firstValue.getText().strip();
+
+            EmployeeDAO dao = new EmployeeDAO();
+
+            if (value.isEmpty()) {
+                showError("Enter a search value.");
+                return;
+            }
+
+            Callable<Employee> request;
+
+            try {
+                switch (selected) {
+                    case "Employee ID" -> {
+                        int id = Integer.parseInt(value);
+                        request = () -> dao.getEmployeeByID(id);
+                    }
+
+                    case "Name" -> {
+                        String lastName = secondValue.getText().strip();
+
+                        if (lastName.isEmpty()) {
+                            showError("Enter the employee's last name.");
+                            return;
+                        }
+
+                        request = () -> dao.searchEmployeeByName(value, lastName);
+                    }
+
+                    case "Date of birth" -> {
+                        LocalDate dob = LocalDate.parse(value);
+                        request = () -> dao.searchEmployeeByDOB(dob);
+                    }
+
+                    case "SSN" -> {
+                        if (!value.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
+                            showError("Enter a valid 9-digit SSN.");
+                            return;
+                        }
+
+                        request = () -> dao.searchEmployeeBySSN(value);
+                    }
+
+                    default -> {
+                        showError("Select a valid search type.");
+                        return;
+                    }
+                }
+            } catch (NumberFormatException e) {
+                showError("Enter a valid numeric employee ID.");
+                return;
+            } catch (DateTimeParseException e) {
+                showError("Enter the date of birth in YYYY-MM-DD format.");
+                return;
+            }
+
+            runRequest(search, request, employee -> {
+                if (employee == null) {
+                    showError("No matching employee was found.");
+                } else {
+                    showEmployeeDetails(employee, false);
+                }
+            }, "The database could not search for the employee.", back);
+        });
+
+        showForm("Search employees", fields, search, actions(search, back));
+    }
+
+    private void showMyInformation(AccountSession session) {
+        Integer employeeId = session.employeeId();
+
+        if (employeeId == null || employeeId <= 0) {
+            showError("Your account is not linked to a valid employee record.");
+            return;
+        }
+
+        JButton load = new JButton("Load my information");
+        JButton back = navigationButton("Back", () -> showSession(session));
+
+        Runnable loadAction = () -> runRequest(load,
+                () -> {
+                    EmployeeDAO dao = new EmployeeDAO();
+                    Employee employee = dao.getEmployeeByID(employeeId);
+                    if (employee == null) {
+                        return null;
+                    }
+                    Map<String, String> demographics = dao.getDemographicData(employeeId);
+                    return Map.entry(employee, demographics);
+                },
+                entry -> {
+                    if (entry == null) {
+                        showError("Your employee record could not be found.");
+                    } else {
+                        showEmployeeDetails(entry.getKey(), true, entry.getValue());
+                    }
+                },
+                "Your employee information could not be loaded.",
+                back);
+
+        load.addActionListener(event -> loadAction.run());
+
+        showForm("My employee information",
+                new JPanel(new BorderLayout()),
+                load,
+                actions(load, back));
+
+        loadAction.run();
+    }
+
+    private void showEmployeeDetails(Employee employee, boolean ownRecord) {
+        showEmployeeDetails(employee, ownRecord, Map.of());
+    }
+
+    private void showEmployeeDetails(Employee employee, boolean ownRecord, Map<String, String> demographics) {
+        StringBuilder details = new StringBuilder("""
+                Employee ID: %d
+                Name: %s %s
+                Email: %s
+                Hire date: %s
+                Salary: %s
+                """.formatted(
+                employee.getEmpID(),
+                employee.getFname(),
+                employee.getLname(),
+                employee.getEmail(),
+                employee.getHireDate(),
+                employee.getSalary()));
+
+        if (ownRecord) {
+            details.append("SSN: ").append(employee.getSSN()).append("\n\n");
+            details.append("--- Demographic Information ---\n");
+            if (demographics == null || demographics.isEmpty()) {
+                details.append("No demographic record on file.\n");
+            } else {
+                demographics.forEach((column, value) -> details.append(column).append(": ").append(value).append("\n"));
+            }
+        }
+
+        JTextArea output = new JTextArea(details.toString(), ownRecord ? 14 : 8, ownRecord ? 42 : 35);
+        output.setEditable(false);
+        output.setCaretPosition(0);
+
+        String title = ownRecord ? "My employee information" : "Employee details";
+
+        JOptionPane.showMessageDialog(
+                this,
+                new JScrollPane(output),
+                title,
+                JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void showReports(AccountSession session) {
@@ -339,9 +543,15 @@ public final class AccountWindow extends JFrame {
                     YearMonth period = YearMonth.parse(month.getText().strip());
 
                     request = () -> {
-                        var totals = index == 1 ? reports.monthlyPayByTitle(period) : reports.monthlyPayByDivision(period);
-                        return reportText(index == 1 ? "Job title | Gross pay" : "Division | Gross pay",
-                                totals.stream().map(row -> row.group() + " | " + row.grossPay()).toList());
+                        var totals = index == 1
+                                ? reports.monthlyPayByTitle(period)
+                                : reports.monthlyPayByDivision(period);
+
+                        return reportText(
+                                index == 1 ? "Job title | Gross pay" : "Division | Gross pay",
+                                totals.stream()
+                                        .map(row -> row.group() + " | " + row.grossPay())
+                                        .toList());
                     };
                 }
 
@@ -354,7 +564,12 @@ public final class AccountWindow extends JFrame {
                 JTextArea output = new JTextArea(result, 16, 72);
                 output.setEditable(false);
                 output.setCaretPosition(0);
-                JOptionPane.showMessageDialog(this, new JScrollPane(output), title, JOptionPane.PLAIN_MESSAGE);
+
+                JOptionPane.showMessageDialog(
+                        this,
+                        new JScrollPane(output),
+                        title,
+                        JOptionPane.PLAIN_MESSAGE);
             }, "The database could not load the report.", back);
         });
 
@@ -426,13 +641,29 @@ public final class AccountWindow extends JFrame {
                 if (!socialSecurity.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
                     throw new IllegalArgumentException("Enter a 9-digit SSN.");
                 }
-                Employee employee = new Employee(0, required(first, "First name"), required(last, "Last name"),
-                        required(email, "Email"), hire, pay, socialSecurity);
+
+                Employee employee = new Employee(
+                        0,
+                        required(first, "First name"),
+                        required(last, "Last name"),
+                        required(email, "Email"),
+                        hire,
+                        pay,
+                        socialSecurity);
+
                 int titleId = titleIds.get(titles.getSelectedIndex());
-                runRequest(save, () -> new EmployeeDAO().addEmployee(employee, dob, titleId), id -> {
-                    JOptionPane.showMessageDialog(this, "Employee added. Employee ID: " + id);
-                    showSession(session);
-                }, "The database could not save the employee. Your answers are still available.", back);
+
+                runRequest(save,
+                        () -> new EmployeeDAO().addEmployee(employee, dob, titleId),
+                        id -> {
+                            JOptionPane.showMessageDialog(
+                                    this,
+                                    "Employee added. Employee ID: " + id);
+                            showSession(session);
+                        },
+                        "The database could not save the employee. Your answers are still available.",
+                        back);
+
             } catch (DateTimeParseException e) {
                 showError("Enter dates in YYYY-MM-DD format.");
             } catch (NumberFormatException e) {
@@ -560,6 +791,10 @@ public final class AccountWindow extends JFrame {
     }
 
     private void showError(String message) {
-        JOptionPane.showMessageDialog(this, message, "Account Management", JOptionPane.ERROR_MESSAGE);
+        JOptionPane.showMessageDialog(
+                this,
+                message,
+                "Account Management",
+                JOptionPane.ERROR_MESSAGE);
     }
 }
