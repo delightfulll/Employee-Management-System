@@ -26,6 +26,7 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
     private final Employee employee;
     private final boolean ownRecord;
     private final AccountSession session;
+    private final Runnable onBack;
 
     private JButton defaultBtn;
 
@@ -35,10 +36,21 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
             boolean ownRecord,
             Map<String, String> demographics,
             AccountSession session) {
+        this(navigator, employee, ownRecord, demographics, session, null);
+    }
+
+    public EmployeeDetailsScreen(
+            ScreenNavigator navigator,
+            Employee employee,
+            boolean ownRecord,
+            Map<String, String> demographics,
+            AccountSession session,
+            Runnable onBack) {
         super(navigator);
         this.employee = employee;
         this.ownRecord = ownRecord;
         this.session = session;
+        this.onBack = onBack;
     }
 
     @Override
@@ -110,7 +122,9 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
     @Override
     protected JPanel buildActionBar() {
         JButton back = UiTheme.smallNavigationButton("Back", "←", () -> {
-            if (ownRecord) {
+            if (onBack != null) {
+                onBack.run();
+            } else if (ownRecord) {
                 navigator.showScreen(new SessionDashboardScreen(navigator, session));
             } else {
                 navigator.showScreen(new EmployeeSearchScreen(navigator, session));

@@ -2,6 +2,7 @@ package ui.screens.employee;
 
 import auth.AccountSession;
 import dao.EmployeeDAO;
+import dao.EmployeeDAO.EmployeeSearchResult;
 import model.Employee;
 import ui.common.AbstractFormScreen;
 import ui.common.ScreenNavigator;
@@ -16,6 +17,7 @@ import javax.swing.JTextField;
 import java.awt.GridLayout;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
@@ -99,13 +101,15 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
         }
 
         EmployeeDAO dao = new EmployeeDAO();
-        Callable<Employee> request;
+        Callable<List<EmployeeSearchResult>> request;
+        String subtitle;
 
         try {
             switch (selected) {
                 case "Employee ID" -> {
                     int id = Integer.parseInt(value);
-                    request = () -> dao.getEmployeeByID(id);
+                    subtitle = "Employee ID: " + id;
+                    request = () -> dao.searchEmployeesById(id);
                 }
                 case "Name" -> {
                     String lastName = secondValue.getText().strip();
@@ -113,18 +117,21 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
                         showError("Enter the employee's last name.");
                         return;
                     }
-                    request = () -> dao.searchEmployeeByName(value, lastName);
+                    subtitle = "Name: " + value + " " + lastName;
+                    request = () -> dao.searchEmployeesByName(value, lastName);
                 }
                 case "Date of birth" -> {
                     LocalDate dob = LocalDate.parse(value);
-                    request = () -> dao.searchEmployeeByDOB(dob);
+                    subtitle = "Date of birth: " + dob;
+                    request = () -> dao.searchEmployeesByDOB(dob);
                 }
                 case "SSN" -> {
                     if (!value.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
                         showError("Enter a valid 9-digit SSN.");
                         return;
                     }
-                    request = () -> dao.searchEmployeeBySSN(value);
+                    subtitle = "SSN match";
+                    request = () -> dao.searchEmployeesBySSN(value);
                 }
                 default -> {
                     showError("Select a valid search type.");
@@ -142,19 +149,34 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
         runRequest(
                 search,
                 () -> {
-                    Employee found = request.call();
-                    return found == null ? null : dao.getEmployeeForEdit(found.getEmpID());
+                    List<EmployeeSearchResult> results = request.call();
+                    if (results.size() == 1) {
+                        Employee single = dao.getEmployeeForEdit(
+                                results.get(0).employee().getEmpID());
+                        return new SearchOutcome(results, single);
+                    }
+                    return new SearchOutcome(results, null);
                 },
-                fullEmployee -> {
-                    if (fullEmployee == null) {
+                outcome -> {
+                    if (outcome.results().isEmpty()) {
                         showError("No matching employee was found.");
+                    } else if (outcome.results().size() == 1) {
+                        if (outcome.singleEmployee() == null) {
+                            showError("No matching employee was found.");
+                        } else {
+                            navigator.showScreen(new EmployeeDetailsScreen(
+                                    navigator, outcome.singleEmployee(), false, Map.of(), session));
+                        }
                     } else {
-                        navigator.showScreen(new EmployeeDetailsScreen(
-                                navigator, fullEmployee, false, Map.of(), session));
+                        navigator.showScreen(new EmployeeSearchResultsScreen(
+                                navigator, session, subtitle, outcome.results()));
                     }
                 },
                 "The database could not search for the employee.",
                 back);
+    }
+
+    private record SearchOutcome(List<EmployeeSearchResult> results, Employee singleEmployee) {
     }
 
     @Override

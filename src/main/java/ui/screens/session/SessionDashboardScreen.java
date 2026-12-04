@@ -4,6 +4,7 @@ import auth.AccountSession;
 import auth.AccountSession.Role;
 import dao.EmployeeDAO;
 import model.Employee;
+import reports.MySqlReportRepository;
 import ui.SalaryAdjustmentWindow;
 import ui.common.AbstractScreen;
 import ui.common.ScreenNavigator;
@@ -12,6 +13,7 @@ import ui.screens.auth.WelcomeScreen;
 import ui.screens.employee.AddEmployeeScreen;
 import ui.screens.employee.EmployeeDetailsScreen;
 import ui.screens.employee.EmployeeSearchScreen;
+import ui.screens.employee.ViewEmployeesScreen;
 import ui.screens.reports.ReportsScreen;
 
 import javax.swing.JButton;
@@ -47,6 +49,7 @@ public final class SessionDashboardScreen extends AbstractScreen {
 
         if (session.role() == Role.HR_ADMIN) {
             JButton add = UiTheme.navigationButton("Add an employee", () -> { });
+            JButton viewEmployees = UiTheme.navigationButton("View employees", () -> { });
             JButton search = UiTheme.navigationButton(
                     "Search employees",
                     () -> navigator.showScreen(new EmployeeSearchScreen(navigator, session)));
@@ -59,9 +62,18 @@ public final class SessionDashboardScreen extends AbstractScreen {
                     new EmployeeDAO()::getJobTitles,
                     titles -> navigator.showScreen(new AddEmployeeScreen(navigator, session, titles)),
                     "The database could not load job titles.",
-                    reports, search, logout));
+                    reports, viewEmployees, search, salaryManagement, logout));
 
-            return UiTheme.navigationOptions(reports, add, search, salaryManagement, logout);
+            viewEmployees.addActionListener(event -> runRequest(
+                    viewEmployees,
+                    () -> new MySqlReportRepository().employeesByTitle(),
+                    members -> navigator.showScreen(
+                            new ViewEmployeesScreen(navigator, session, members)),
+                    "The database could not load employees.",
+                    reports, add, search, salaryManagement, logout));
+
+            return UiTheme.navigationOptions(
+                    reports, add, viewEmployees, search, salaryManagement, logout);
         }
 
         JButton myInformation = UiTheme.navigationButton("My information", () -> { });
