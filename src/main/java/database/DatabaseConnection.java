@@ -14,8 +14,7 @@ public class DatabaseConnection {
 
         if (URL == null || USER == null || PASSWORD == null) {
             throw new IllegalStateException(
-                "Database connection environment variables are missing."
-            );
+                    "Database connection environment variables are missing.");
         }
 
         return DriverManager.getConnection(URL, USER, PASSWORD);

@@ -117,9 +117,9 @@ public final class AddEmployeeForm {
     }
 
     private static String readSsn(Scanner input) {
-        return readValue(input, "SSN (123-45-6789 or 123456789)", value -> {
-            if (!value.matches("[0-9]{9}|[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
-                throw new IllegalArgumentException("Enter a 9-digit SSN.");
+        return readValue(input, "SSN (XXX-XX-XXXX)", value -> {
+            if (!value.matches("[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
+                throw new IllegalArgumentException("Enter SSN in XXX-XX-XXXX format (e.g. 123-45-6789).");
             }
             return value;
         });

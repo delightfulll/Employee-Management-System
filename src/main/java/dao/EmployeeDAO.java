@@ -9,9 +9,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class EmployeeDAO {
 
@@ -50,7 +51,7 @@ public class EmployeeDAO {
                 jobTitleStatement.setInt(2, jobTitleID);
 
                 for (int attempt = 0; attempt < 20; attempt++) {
-                    int employeeID = ThreadLocalRandom.current().nextInt(7, 10_001);
+                    int employeeID = nextEmployeeId(connection);
                     employeeStatement.setInt(1, employeeID);
                     try {
                         employeeStatement.executeUpdate();
@@ -81,6 +82,15 @@ public class EmployeeDAO {
                 }
                 throw failure;
             }
+        }
+    }
+
+    private int nextEmployeeId(Connection connection) throws SQLException {
+        try (PreparedStatement statement = connection
+                .prepareStatement("SELECT COALESCE(MAX(empID), 0) + 1 FROM employees");
+                ResultSet result = statement.executeQuery()) {
+            result.next();
+            return result.getInt(1);
         }
     }
 
@@ -219,6 +229,85 @@ public class EmployeeDAO {
         }
 
         return null;
+    }
+
+    public record EmployeeSearchResult(Employee employee, String jobTitle) {
+    }
+
+    public List<EmployeeSearchResult> searchEmployeesById(int empID) throws SQLException {
+        return runEmployeeSearch("e.empID = ?", empID);
+    }
+
+    public List<EmployeeSearchResult> searchEmployeesByName(String firstName, String lastName) throws SQLException {
+        return runEmployeeSearch("e.Fname = ? AND e.Lname = ?", firstName, lastName);
+    }
+
+    public List<EmployeeSearchResult> searchEmployeesByDOB(LocalDate dob) throws SQLException {
+        return runEmployeeSearch("d.DOB = ?", java.sql.Date.valueOf(dob));
+    }
+
+    public List<EmployeeSearchResult> searchEmployeesBySSN(String ssn) throws SQLException {
+        return runEmployeeSearch("e.SSN = ?", ssn);
+    }
+
+    private List<EmployeeSearchResult> runEmployeeSearch(String whereClause, Object... params) throws SQLException {
+        String sql = """
+                SELECT e.empID, e.Fname, e.Lname, e.email, e.HireDate, e.Salary, e.SSN,
+                       COALESCE(GROUP_CONCAT(DISTINCT j.job_title ORDER BY j.job_title SEPARATOR ', '), 'Unassigned') AS job_title
+                FROM employees e
+                LEFT JOIN demographics d ON e.empID = d.empID
+                LEFT JOIN employee_job_titles ejt ON e.empID = ejt.empID
+                LEFT JOIN job_titles j ON ejt.job_titleID = j.job_titleID
+                WHERE %s
+                GROUP BY e.empID, e.Fname, e.Lname, e.email, e.HireDate, e.Salary, e.SSN
+                ORDER BY e.Lname, e.Fname, e.empID
+                """.formatted(whereClause);
+
+        List<EmployeeSearchResult> results = new ArrayList<>();
+        try (Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) {
+                statement.setObject(i + 1, params[i]);
+            }
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    Employee employee = new Employee(
+                            result.getInt("empID"),
+                            result.getString("Fname"),
+                            result.getString("Lname"),
+                            result.getString("email"),
+                            result.getDate("HireDate").toLocalDate(),
+                            result.getBigDecimal("Salary"),
+                            result.getString("SSN"));
+                    results.add(new EmployeeSearchResult(employee, result.getString("job_title")));
+                }
+            }
+        }
+        return results;
+    }
+
+    public Map<String, String> getDemographicData(int empID) throws SQLException {
+        String sql = "SELECT * FROM demographics WHERE empID = ?";
+        Map<String, String> data = new LinkedHashMap<>();
+
+        try (Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, empID);
+            try (ResultSet result = statement.executeQuery()) {
+                if (result.next()) {
+                    var meta = result.getMetaData();
+                    for (int i = 1; i <= meta.getColumnCount(); i++) {
+                        String column = meta.getColumnLabel(i);
+                        if ("empID".equalsIgnoreCase(column)) {
+                            continue;
+                        }
+                        Object value = result.getObject(i);
+                        data.put(column, value == null ? "N/A" : value.toString());
+                    }
+                }
+            }
+        }
+        return data;
     }
 
     public boolean updateEmployee(Employee employee) {
