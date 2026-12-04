@@ -14,15 +14,12 @@ public class Employee {
     private BigDecimal Salary;
     private String SSN;
 
-    // Personal information
     private LocalDate DOB;
     private String phone;
 
-    // Emergency contact information
     private String emergencyContactName;
     private String emergencyContactMobile;
 
-    // Address information
     private String streetAddress;
     private String city;
     private String state;
@@ -39,7 +36,6 @@ public class Employee {
         this.SSN = SSN;
     }
 
-    // Employee information
     public int getEmpID() { return empID; }
     public String getFname() { return Fname; }
     public String getLname() { return Lname; }
@@ -48,14 +44,19 @@ public class Employee {
     public BigDecimal getSalary() { return Salary; }
     public String getSSN() { return SSN; }
 
-    // Personal information
+    public void setFname(String Fname) { this.Fname = Fname; }
+    public void setLname(String Lname) { this.Lname = Lname; }
+    public void setEmail(String email) { this.email = email; }
+    public void setHireDate(LocalDate HireDate) { this.HireDate = HireDate; }
+    public void setSalary(BigDecimal Salary) { this.Salary = Salary; }
+    public void setSSN(String SSN) { this.SSN = SSN; }
+
     public LocalDate getDOB() { return DOB; }
     public void setDOB(LocalDate DOB) { this.DOB = DOB; }
 
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
 
-    // Emergency contact information
     public String getEmergencyContactName() { return emergencyContactName; }
     public void setEmergencyContactName(String emergencyContactName) {
         this.emergencyContactName = emergencyContactName;
@@ -66,7 +67,6 @@ public class Employee {
         this.emergencyContactMobile = emergencyContactMobile;
     }
 
-    // Address information
     public String getStreetAddress() { return streetAddress; }
     public void setStreetAddress(String streetAddress) {
         this.streetAddress = streetAddress;

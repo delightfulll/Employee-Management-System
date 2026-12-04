@@ -8,6 +8,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -21,12 +22,14 @@ public class EmployeeDAO {
         Map<Integer, String> titles = new LinkedHashMap<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql);
-                ResultSet result = statement.executeQuery()) {
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+
             while (result.next()) {
                 titles.put(result.getInt("job_titleID"), result.getString("job_title"));
             }
         }
+
         return titles;
     }
 
@@ -38,9 +41,11 @@ public class EmployeeDAO {
 
         try (Connection connection = DatabaseConnection.getConnection()) {
             connection.setAutoCommit(false);
+
             try (PreparedStatement employeeStatement = connection.prepareStatement(employeeSql);
-                    PreparedStatement demographicsStatement = connection.prepareStatement(demographicsSql);
-                    PreparedStatement jobTitleStatement = connection.prepareStatement(jobTitleSql)) {
+                 PreparedStatement demographicsStatement = connection.prepareStatement(demographicsSql);
+                 PreparedStatement jobTitleStatement = connection.prepareStatement(jobTitleSql)) {
+
                 employeeStatement.setString(2, employee.getFname());
                 employeeStatement.setString(3, employee.getLname());
                 employeeStatement.setString(4, employee.getEmail());
@@ -53,50 +58,56 @@ public class EmployeeDAO {
                 for (int attempt = 0; attempt < 20; attempt++) {
                     int employeeID = nextEmployeeId(connection);
                     employeeStatement.setInt(1, employeeID);
+
                     try {
                         employeeStatement.executeUpdate();
                     } catch (SQLException failure) {
-                        // MySQL error 1062 can also refer to a different unique key.
                         if (failure.getErrorCode() == 1062) {
                             connection.rollback();
+
                             if (employeeIdExists(connection, employeeID)) {
                                 continue;
                             }
                         }
+
                         throw failure;
                     }
 
                     demographicsStatement.setInt(1, employeeID);
                     demographicsStatement.executeUpdate();
+
                     jobTitleStatement.setInt(1, employeeID);
                     jobTitleStatement.executeUpdate();
+
                     connection.commit();
                     return employeeID;
                 }
+
                 throw new SQLException("Could not generate an available employee ID.");
+
             } catch (SQLException failure) {
-                try {
-                    connection.rollback();
-                } catch (SQLException rollbackFailure) {
-                    failure.addSuppressed(rollbackFailure);
-                }
+                rollback(connection, failure);
                 throw failure;
             }
         }
     }
 
     private int nextEmployeeId(Connection connection) throws SQLException {
-        try (PreparedStatement statement = connection
-                .prepareStatement("SELECT COALESCE(MAX(empID), 0) + 1 FROM employees");
-                ResultSet result = statement.executeQuery()) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT COALESCE(MAX(empID), 0) + 1 FROM employees");
+             ResultSet result = statement.executeQuery()) {
+
             result.next();
             return result.getInt(1);
         }
     }
 
     private boolean employeeIdExists(Connection connection, int employeeID) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement("SELECT empID FROM employees WHERE empID = ?")) {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT empID FROM employees WHERE empID = ?")) {
+
             statement.setInt(1, employeeID);
+
             try (ResultSet result = statement.executeQuery()) {
                 return result.next();
             }
@@ -104,26 +115,17 @@ public class EmployeeDAO {
     }
 
     public Employee getEmployeeByID(int empID) {
-
         String sql = "SELECT empID, Fname, Lname, email, HireDate, Salary, SSN "
                 + "FROM employees WHERE empID = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setInt(1, empID);
 
             try (ResultSet result = statement.executeQuery()) {
-
                 if (result.next()) {
-                    return new Employee(
-                            result.getInt("empID"),
-                            result.getString("Fname"),
-                            result.getString("Lname"),
-                            result.getString("email"),
-                            result.getDate("HireDate").toLocalDate(),
-                            result.getBigDecimal("Salary"),
-                            result.getString("SSN"));
+                    return readEmployee(result);
                 }
             }
 
@@ -134,28 +136,31 @@ public class EmployeeDAO {
         return null;
     }
 
-    public Employee searchEmployeeByName(String firstName, String lastName) {
+    private Employee readEmployee(ResultSet result) throws SQLException {
+        return new Employee(
+                result.getInt("empID"),
+                result.getString("Fname"),
+                result.getString("Lname"),
+                result.getString("email"),
+                result.getDate("HireDate") == null
+                        ? null : result.getDate("HireDate").toLocalDate(),
+                result.getBigDecimal("Salary"),
+                result.getString("SSN"));
+    }
 
+    public Employee searchEmployeeByName(String firstName, String lastName) {
         String sql = "SELECT empID, Fname, Lname, email, HireDate, Salary, SSN "
                 + "FROM employees WHERE Fname = ? AND Lname = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, firstName);
             statement.setString(2, lastName);
 
             try (ResultSet result = statement.executeQuery()) {
-
                 if (result.next()) {
-                    return new Employee(
-                            result.getInt("empID"),
-                            result.getString("Fname"),
-                            result.getString("Lname"),
-                            result.getString("email"),
-                            result.getDate("HireDate").toLocalDate(),
-                            result.getBigDecimal("Salary"),
-                            result.getString("SSN"));
+                    return readEmployee(result);
                 }
             }
 
@@ -167,7 +172,6 @@ public class EmployeeDAO {
     }
 
     public Employee searchEmployeeByDOB(LocalDate dob) {
-
         String sql = "SELECT e.empID, e.Fname, e.Lname, e.email, "
                 + "e.HireDate, e.Salary, e.SSN "
                 + "FROM employees e "
@@ -175,21 +179,13 @@ public class EmployeeDAO {
                 + "WHERE d.DOB = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setDate(1, java.sql.Date.valueOf(dob));
 
             try (ResultSet result = statement.executeQuery()) {
-
                 if (result.next()) {
-                    return new Employee(
-                            result.getInt("empID"),
-                            result.getString("Fname"),
-                            result.getString("Lname"),
-                            result.getString("email"),
-                            result.getDate("HireDate").toLocalDate(),
-                            result.getBigDecimal("Salary"),
-                            result.getString("SSN"));
+                    return readEmployee(result);
                 }
             }
 
@@ -201,26 +197,17 @@ public class EmployeeDAO {
     }
 
     public Employee searchEmployeeBySSN(String ssn) {
-
         String sql = "SELECT empID, Fname, Lname, email, HireDate, Salary, SSN "
                 + "FROM employees WHERE SSN = ?";
 
         try (Connection connection = DatabaseConnection.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, ssn);
 
             try (ResultSet result = statement.executeQuery()) {
-
                 if (result.next()) {
-                    return new Employee(
-                            result.getInt("empID"),
-                            result.getString("Fname"),
-                            result.getString("Lname"),
-                            result.getString("email"),
-                            result.getDate("HireDate").toLocalDate(),
-                            result.getBigDecimal("Salary"),
-                            result.getString("SSN"));
+                    return readEmployee(result);
                 }
             }
 
@@ -238,7 +225,8 @@ public class EmployeeDAO {
         return runEmployeeSearch("e.empID = ?", empID);
     }
 
-    public List<EmployeeSearchResult> searchEmployeesByName(String firstName, String lastName) throws SQLException {
+    public List<EmployeeSearchResult> searchEmployeesByName(String firstName, String lastName)
+            throws SQLException {
         return runEmployeeSearch("e.Fname = ? AND e.Lname = ?", firstName, lastName);
     }
 
@@ -250,7 +238,9 @@ public class EmployeeDAO {
         return runEmployeeSearch("e.SSN = ?", ssn);
     }
 
-    private List<EmployeeSearchResult> runEmployeeSearch(String whereClause, Object... params) throws SQLException {
+    private List<EmployeeSearchResult> runEmployeeSearch(String whereClause, Object... params)
+            throws SQLException {
+
         String sql = """
                 SELECT e.empID, e.Fname, e.Lname, e.email, e.HireDate, e.Salary, e.SSN,
                        COALESCE(GROUP_CONCAT(DISTINCT j.job_title ORDER BY j.job_title SEPARATOR ', '), 'Unassigned') AS job_title
@@ -264,25 +254,23 @@ public class EmployeeDAO {
                 """.formatted(whereClause);
 
         List<EmployeeSearchResult> results = new ArrayList<>();
+
         try (Connection connection = DatabaseConnection.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
             for (int i = 0; i < params.length; i++) {
                 statement.setObject(i + 1, params[i]);
             }
+
             try (ResultSet result = statement.executeQuery()) {
                 while (result.next()) {
-                    Employee employee = new Employee(
-                            result.getInt("empID"),
-                            result.getString("Fname"),
-                            result.getString("Lname"),
-                            result.getString("email"),
-                            result.getDate("HireDate").toLocalDate(),
-                            result.getBigDecimal("Salary"),
-                            result.getString("SSN"));
-                    results.add(new EmployeeSearchResult(employee, result.getString("job_title")));
+                    results.add(new EmployeeSearchResult(
+                            readEmployee(result),
+                            result.getString("job_title")));
                 }
             }
         }
+
         return results;
     }
 
@@ -291,46 +279,293 @@ public class EmployeeDAO {
         Map<String, String> data = new LinkedHashMap<>();
 
         try (Connection connection = DatabaseConnection.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
             statement.setInt(1, empID);
+
             try (ResultSet result = statement.executeQuery()) {
                 if (result.next()) {
                     var meta = result.getMetaData();
+
                     for (int i = 1; i <= meta.getColumnCount(); i++) {
                         String column = meta.getColumnLabel(i);
+
                         if ("empID".equalsIgnoreCase(column)) {
                             continue;
                         }
+
                         Object value = result.getObject(i);
                         data.put(column, value == null ? "N/A" : value.toString());
                     }
                 }
             }
         }
+
         return data;
     }
 
-    public boolean updateEmployee(Employee employee) {
-
-        String sql = "UPDATE employees SET Fname = ?, Lname = ?, email = ?, "
-                + "HireDate = ?, Salary = ? WHERE empID = ?";
+    public Employee getEmployeeForEdit(int empID) throws SQLException {
+        String sql = """
+                SELECT e.empID, e.Fname, e.Lname, e.email, e.HireDate, e.Salary, e.SSN,
+                       d.DOB, d.phone, d.emergencyContactName, d.emergencyContactMobile,
+                       a.street, c.cityName, s.abbreviation, a.zip
+                FROM employees e
+                LEFT JOIN demographics d ON e.empID = d.empID
+                LEFT JOIN addresses a ON e.empID = a.empID
+                LEFT JOIN cities c ON a.cityID = c.cityID
+                LEFT JOIN states s ON a.stateID = s.stateID
+                WHERE e.empID = ?
+                """;
 
         try (Connection connection = DatabaseConnection.getConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
 
-            statement.setString(1, employee.getFname());
-            statement.setString(2, employee.getLname());
-            statement.setString(3, employee.getEmail());
-            statement.setDate(4, java.sql.Date.valueOf(employee.getHireDate()));
-            statement.setBigDecimal(5, employee.getSalary());
-            statement.setInt(6, employee.getEmpID());
+            statement.setInt(1, empID);
 
-            return statement.executeUpdate() > 0;
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return null;
+                }
 
-        } catch (SQLException e) {
-            System.out.println("Error updating employee: " + e.getMessage());
+                Employee employee = readEmployee(result);
+
+                java.sql.Date dob = result.getDate("DOB");
+                employee.setDOB(dob == null ? null : dob.toLocalDate());
+
+                employee.setPhone(result.getString("phone"));
+                employee.setEmergencyContactName(result.getString("emergencyContactName"));
+                employee.setEmergencyContactMobile(result.getString("emergencyContactMobile"));
+
+                employee.setStreetAddress(result.getString("street"));
+                employee.setCity(result.getString("cityName"));
+                employee.setState(result.getString("abbreviation"));
+                employee.setZip(result.getString("zip"));
+
+                return employee;
+            }
+        }
+    }
+
+    public boolean updateEmployee(Employee employee) throws SQLException {
+        String employeeSql = """
+                UPDATE employees
+                SET Fname = ?, Lname = ?, email = ?, HireDate = ?, Salary = ?, SSN = ?
+                WHERE empID = ?
+                """;
+
+        String demographicsSql = """
+                INSERT INTO demographics
+                    (empID, DOB, phone, emergencyContactName, emergencyContactMobile)
+                VALUES (?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    DOB = VALUES(DOB),
+                    phone = VALUES(phone),
+                    emergencyContactName = VALUES(emergencyContactName),
+                    emergencyContactMobile = VALUES(emergencyContactMobile)
+                """;
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+
+            try {
+                try (PreparedStatement statement = connection.prepareStatement(employeeSql)) {
+                    statement.setString(1, employee.getFname());
+                    statement.setString(2, employee.getLname());
+                    statement.setString(3, employee.getEmail());
+
+                    if (employee.getHireDate() == null) {
+                        statement.setNull(4, java.sql.Types.DATE);
+                    } else {
+                        statement.setDate(4, java.sql.Date.valueOf(employee.getHireDate()));
+                    }
+
+                    statement.setBigDecimal(5, employee.getSalary());
+                    statement.setString(6, employee.getSSN());
+                    statement.setInt(7, employee.getEmpID());
+
+                    if (statement.executeUpdate() == 0) {
+                        connection.rollback();
+                        return false;
+                    }
+                }
+
+                try (PreparedStatement statement = connection.prepareStatement(demographicsSql)) {
+                    statement.setInt(1, employee.getEmpID());
+
+                    if (employee.getDOB() == null) {
+                        statement.setNull(2, java.sql.Types.DATE);
+                    } else {
+                        statement.setDate(2, java.sql.Date.valueOf(employee.getDOB()));
+                    }
+
+                    statement.setString(3, employee.getPhone());
+                    statement.setString(4, employee.getEmergencyContactName());
+                    statement.setString(5, employee.getEmergencyContactMobile());
+                    statement.executeUpdate();
+                }
+
+                saveAddress(connection, employee);
+
+                connection.commit();
+                return true;
+
+            } catch (SQLException | RuntimeException failure) {
+                rollback(connection, failure);
+                throw failure;
+            }
+        }
+    }
+
+    private void saveAddress(Connection connection, Employee employee) throws SQLException {
+        String street = clean(employee.getStreetAddress());
+        String city = clean(employee.getCity());
+        String state = clean(employee.getState());
+        String zip = clean(employee.getZip());
+
+        boolean allBlank = street == null && city == null && state == null && zip == null;
+
+        if (allBlank) {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "DELETE FROM addresses WHERE empID = ?")) {
+                statement.setInt(1, employee.getEmpID());
+                statement.executeUpdate();
+            }
+
+            return;
         }
 
-        return false;
+        if (street == null || city == null || state == null || zip == null) {
+            throw new IllegalArgumentException(
+                    "Enter the street, city, state, and ZIP code, or leave all address fields blank.");
+        }
+
+        int cityID = findOrCreateCity(connection, city);
+        int stateID = findState(connection, state);
+
+        String sql = """
+                INSERT INTO addresses (empID, street, cityID, stateID, zip)
+                VALUES (?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    street = VALUES(street),
+                    cityID = VALUES(cityID),
+                    stateID = VALUES(stateID),
+                    zip = VALUES(zip)
+                """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, employee.getEmpID());
+            statement.setString(2, street);
+            statement.setInt(3, cityID);
+            statement.setInt(4, stateID);
+            statement.setString(5, zip);
+            statement.executeUpdate();
+        }
+    }
+
+    private int findOrCreateCity(Connection connection, String city) throws SQLException {
+        String lookupSql = "SELECT cityID FROM cities WHERE LOWER(cityName) = LOWER(?) LIMIT 1";
+
+        try (PreparedStatement statement = connection.prepareStatement(lookupSql)) {
+            statement.setString(1, city);
+
+            try (ResultSet result = statement.executeQuery()) {
+                if (result.next()) {
+                    return result.getInt("cityID");
+                }
+            }
+        }
+
+        String insertSql = "INSERT INTO cities (cityName) VALUES (?)";
+
+        try (PreparedStatement statement = connection.prepareStatement(
+                insertSql, Statement.RETURN_GENERATED_KEYS)) {
+
+            statement.setString(1, city);
+            statement.executeUpdate();
+
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (keys.next()) {
+                    return keys.getInt(1);
+                }
+            }
+        }
+
+        throw new SQLException("Could not create the city record.");
+    }
+
+    private int findState(Connection connection, String abbreviation) throws SQLException {
+        String sql = "SELECT stateID FROM states WHERE abbreviation = ?";
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, abbreviation.toUpperCase());
+
+            try (ResultSet result = statement.executeQuery()) {
+                if (result.next()) {
+                    return result.getInt("stateID");
+                }
+            }
+        }
+
+        throw new IllegalArgumentException(
+                "The state abbreviation does not exist in the states table.");
+    }
+
+    private static String clean(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
+        return value.strip();
+    }
+
+    public boolean deleteEmployee(int empID) throws SQLException {
+        String[] tables = {
+                "payroll",
+                "employee_job_titles",
+                "employee_division",
+                "addresses",
+                "demographics"
+        };
+
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            connection.setAutoCommit(false);
+
+            try {
+                for (String table : tables) {
+                    String sql = "DELETE FROM " + table + " WHERE empID = ?";
+
+                    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                        statement.setInt(1, empID);
+                        statement.executeUpdate();
+                    }
+                }
+
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "DELETE FROM employees WHERE empID = ?")) {
+
+                    statement.setInt(1, empID);
+
+                    if (statement.executeUpdate() == 0) {
+                        connection.rollback();
+                        return false;
+                    }
+                }
+
+                connection.commit();
+                return true;
+
+            } catch (SQLException | RuntimeException failure) {
+                rollback(connection, failure);
+                throw failure;
+            }
+        }
+    }
+
+    private static void rollback(Connection connection, Throwable failure) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackFailure) {
+            failure.addSuppressed(rollbackFailure);
+        }
     }
 }
