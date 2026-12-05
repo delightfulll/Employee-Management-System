@@ -80,7 +80,7 @@ public final class CreateAccountScreen extends AbstractFormScreen {
         if (fixedRole == null) {
             navigator.showScreen(new AccountManagementMenuScreen(navigator, session));
         } else {
-            navigator.showScreen(new RoleMenuScreen(navigator, fixedRole));
+            navigator.showScreen(new WelcomeScreen(navigator));
         }
     }
 

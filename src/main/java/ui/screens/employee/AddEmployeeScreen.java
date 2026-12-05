@@ -1,5 +1,7 @@
 package ui.screens.employee;
 
+import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import auth.AccountSession;
 import dao.EmployeeDAO;
 import model.Employee;
@@ -169,13 +171,16 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
 
             runRequest(
                     save,
-                    () -> new EmployeeDAO().addEmployee(employee, dob, titleId, divisionId),
-                    id -> {
-                        showInfo("Employee added. Employee ID: " + id
-                                + "\nThey can now create their account from the Employee menu.");
-                        navigator.showScreen(new SessionDashboardScreen(navigator, session));
+                    () -> new EmployeeDAO().findPossibleDuplicates(
+                            employee.getEmail(), employee.getSSN()),
+                    matches -> {
+                        if (matches.isEmpty() || confirmDuplicate(matches)) {
+                            // runs after this request has re-enabled its buttons
+                            SwingUtilities.invokeLater(
+                                    () -> saveEmployee(employee, dob, titleId, divisionId));
+                        }
                     },
-                    "The database could not save the employee.",
+                    "The database could not check for existing employees.",
                     back);
         } catch (DateTimeParseException e) {
             showError("Enter dates in YYYY-MM-DD format.");
@@ -184,6 +189,35 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         } catch (IllegalArgumentException e) {
             showError(e.getMessage());
         }
+    }
+
+    private boolean confirmDuplicate(List<String> matches) {
+        Object[] options = {"Add anyway", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(
+                navigator.parentFrame(),
+                "These employees already use this email or SSN:\n\n"
+                        + String.join("\n", matches),
+                "Possible duplicate",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                options,
+                options[1]);
+        return choice == 0;
+    }
+
+    private void saveEmployee(Employee employee, LocalDate dob, int titleId, Integer divisionId) {
+        back.setEnabled(false);
+        runRequest(
+                save,
+                () -> new EmployeeDAO().addEmployee(employee, dob, titleId, divisionId),
+                id -> {
+                    showInfo("Employee added. Employee ID: " + id
+                            + "\nThey can now create their account from the Employee menu.");
+                    navigator.showScreen(new SessionDashboardScreen(navigator, session));
+                },
+                "The database could not save the employee.",
+                back);
     }
 
     @Override

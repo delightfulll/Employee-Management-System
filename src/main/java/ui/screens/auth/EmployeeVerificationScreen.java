@@ -48,8 +48,7 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
         back = UiTheme.smallNavigationButton(
                 "Back",
                 "←",
-                () -> navigator.showScreen(new RoleMenuScreen(navigator, Role.EMPLOYEE)));
-
+                () -> navigator.showScreen(new WelcomeScreen(navigator)));
         verify.addActionListener(event -> submit());
         return UiTheme.actions(verify, back);
     }

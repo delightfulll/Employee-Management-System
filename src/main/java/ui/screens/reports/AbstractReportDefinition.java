@@ -8,6 +8,7 @@ import ui.common.UiTheme;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -41,13 +42,20 @@ public abstract class AbstractReportDefinition implements ReportDefinition {
 
         JEditorPane output = createHtmlPane(html);
         JScrollPane scroll = new JScrollPane(output);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setPreferredSize(new Dimension(760, 360));
 
-        JOptionPane.showMessageDialog(
-                navigator.parentFrame(),
-                scroll,
-                label(),
-                JOptionPane.PLAIN_MESSAGE);
+        showCloseDialog(scroll);
+    }
+
+    protected final void showCloseDialog(Object content) {
+        JButton close = UiTheme.createButton("Close");
+        JOptionPane pane = new JOptionPane(content, JOptionPane.PLAIN_MESSAGE,
+                JOptionPane.DEFAULT_OPTION, null, new Object[] { close }, close);
+        JDialog dialog = pane.createDialog(navigator.parentFrame(), label());
+        close.addActionListener(event -> dialog.dispose());
+        dialog.getRootPane().setDefaultButton(close);
+        dialog.setVisible(true);
     }
 
     protected final void showFilterableDialog(
@@ -64,6 +72,7 @@ public abstract class AbstractReportDefinition implements ReportDefinition {
 
         JEditorPane output = createHtmlPane(initialHtml);
         JScrollPane scroll = new JScrollPane(output);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setPreferredSize(new Dimension(760, 360));
 
         JComboBox<String> dialogFilter = UiTheme.createComboBox();
@@ -89,11 +98,7 @@ public abstract class AbstractReportDefinition implements ReportDefinition {
         content.add(filterBar, BorderLayout.NORTH);
         content.add(scroll, BorderLayout.CENTER);
 
-        JOptionPane.showMessageDialog(
-                navigator.parentFrame(),
-                content,
-                label(),
-                JOptionPane.PLAIN_MESSAGE);
+        showCloseDialog(content);
     }
 
     private static JEditorPane createHtmlPane(String html) {

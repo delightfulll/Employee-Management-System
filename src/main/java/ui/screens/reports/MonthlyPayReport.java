@@ -30,7 +30,8 @@ public final class MonthlyPayReport extends AbstractReportDefinition {
         this.byTitle = byTitle;
         panel = new JPanel(new GridLayout(0, 1, 0, 6));
         panel.setBackground(UiTheme.WHITE);
-        UiTheme.addField(panel, "Month (YYYY-MM)", month);
+        month.setText(YearMonth.now().toString());
+        UiTheme.addField(panel, "Month (YYYY-MM, e.g. 2026-01)", month);
     }
 
     @Override

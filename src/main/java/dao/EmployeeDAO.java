@@ -1,4 +1,3 @@
-
 package dao;
 
 import database.DatabaseConnection;
@@ -57,6 +56,54 @@ public class EmployeeDAO {
             statement.setInt(1, empID);
             try (ResultSet result = statement.executeQuery()) {
                 return result.next() ? result.getInt("divID") : null;
+            }
+        }
+    }
+
+    /** Existing employees that share this email or SSN. */
+    public List<String> findPossibleDuplicates(String email, String ssn) throws SQLException {
+        String sql = "SELECT empID, Fname, Lname FROM employees WHERE email = ? OR SSN = ? ORDER BY empID";
+        List<String> matches = new ArrayList<>();
+
+        try (Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, email);
+            statement.setString(2, ssn);
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    matches.add(result.getString("Fname") + " " + result.getString("Lname")
+                            + " (ID " + result.getInt("empID") + ")");
+                }
+            }
+        }
+
+        return matches;
+    }
+
+    /** Job titles and divisions for one employee, for display. */
+    public String getAssignmentSummary(int empID) throws SQLException {
+        String sql = """
+                SELECT
+                  (SELECT GROUP_CONCAT(DISTINCT j.job_title ORDER BY j.job_title SEPARATOR ', ')
+                     FROM employee_job_titles a JOIN job_titles j ON a.job_titleID = j.job_titleID
+                    WHERE a.empID = ?) AS titles,
+                  (SELECT GROUP_CONCAT(DISTINCT d.Name ORDER BY d.Name SEPARATOR ', ')
+                     FROM employee_division e JOIN division d ON e.divID = d.divID
+                    WHERE e.empID = ?) AS divisions
+                """;
+
+        try (Connection connection = DatabaseConnection.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, empID);
+            statement.setInt(2, empID);
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return "";
+                }
+                String titles = result.getString("titles");
+                String divisions = result.getString("divisions");
+                return (titles == null ? "No job title" : titles) + "  \u00b7  "
+                        + (divisions == null ? "No division" : divisions);
             }
         }
     }

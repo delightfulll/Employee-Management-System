@@ -1,11 +1,16 @@
 package ui.screens.employee;
 
+import javax.swing.JTextField;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import java.awt.GridLayout;
 import auth.AccountSession;
 import auth.AccountSession.Role;
 import dao.EmployeeDAO;
 import reports.MySqlReportRepository;
 import reports.ReportRepository.TitleMember;
 import ui.common.AbstractFormScreen;
+import ui.common.AvatarIcon;
 import ui.common.ScreenNavigator;
 import ui.common.UiTheme;
 import ui.screens.session.SessionDashboardScreen;
@@ -37,16 +42,32 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
 
     private final AccountSession session;
     private final List<TitleMember> members;
+    private final String initialName;
+    private final String initialTitle;
     private JButton back;
     private JPanel listPanel;
+    private JComboBox<String> titleFilter;
+    private final JTextField nameSearch = new JTextField(20);
 
     public ViewEmployeesScreen(
             ScreenNavigator navigator,
             AccountSession session,
             List<TitleMember> members) {
+        this(navigator, session, members, "", ALL_TITLES);
+    }
+
+    /** Re-opens the list with the search text and job-title filter the user had before. */
+    public ViewEmployeesScreen(
+            ScreenNavigator navigator,
+            AccountSession session,
+            List<TitleMember> members,
+            String initialName,
+            String initialTitle) {
         super(navigator);
         this.session = session;
         this.members = members;
+        this.initialName = initialName == null ? "" : initialName;
+        this.initialTitle = initialTitle == null ? ALL_TITLES : initialTitle;
     }
 
     @Override
@@ -75,7 +96,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
             return wrapInScrollPane(null, listPanel);
         }
 
-        JComboBox<String> titleFilter = UiTheme.createComboBox();
+        titleFilter = UiTheme.createComboBox();
         titleFilter.addItem(ALL_TITLES);
         Set<String> distinctTitles = new LinkedHashSet<>();
         for (TitleMember member : members) {
@@ -83,17 +104,57 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
         }
         distinctTitles.forEach(titleFilter::addItem);
         titleFilter.setPreferredSize(new Dimension(260, 30));
+        // restore the previous filter before the listeners below are attached
+        if (distinctTitles.contains(initialTitle)) {
+            titleFilter.setSelectedItem(initialTitle);
+        }
+        nameSearch.setText(initialName);
 
         JPanel filterBar = new JPanel(new BorderLayout(10, 0));
         filterBar.setBackground(UiTheme.WHITE);
-        filterBar.add(new JLabel("Filter by job title"), BorderLayout.WEST);
+        JLabel filterLabel = new JLabel("Filter by job title");
+        filterBar.add(filterLabel, BorderLayout.WEST);
         filterBar.add(titleFilter, BorderLayout.CENTER);
 
         titleFilter.addActionListener(event ->
                 populateList((String) titleFilter.getSelectedItem()));
 
-        populateList(ALL_TITLES);
-        return wrapInScrollPane(filterBar, listPanel);
+        JPanel searchBar = new JPanel(new BorderLayout(10, 0));
+        searchBar.setBackground(UiTheme.WHITE);
+        JLabel searchLabel = new JLabel("Search by name");
+        searchLabel.setLabelFor(nameSearch);
+        Dimension labelSize = new Dimension(
+                Math.max(searchLabel.getPreferredSize().width, filterLabel.getPreferredSize().width),
+                searchLabel.getPreferredSize().height);
+        searchLabel.setPreferredSize(labelSize);
+        filterLabel.setPreferredSize(labelSize);
+        searchBar.add(searchLabel, BorderLayout.WEST);
+        searchBar.add(nameSearch, BorderLayout.CENTER);
+
+        nameSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent event) {
+                populateList((String) titleFilter.getSelectedItem());
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent event) {
+                populateList((String) titleFilter.getSelectedItem());
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent event) {
+                populateList((String) titleFilter.getSelectedItem());
+            }
+        });
+
+        JPanel filters = new JPanel(new GridLayout(0, 1, 0, 8));
+        filters.setBackground(UiTheme.WHITE);
+        filters.add(searchBar);
+        filters.add(filterBar);
+
+        populateList((String) titleFilter.getSelectedItem());
+        return wrapInScrollPane(filters, listPanel);
     }
 
     private void populateList(String selectedTitle) {
@@ -101,7 +162,10 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
 
         Map<String, List<TitleMember>> grouped = new LinkedHashMap<>();
         for (TitleMember member : members) {
-            if (ALL_TITLES.equals(selectedTitle) || member.title().equals(selectedTitle)) {
+            String query = nameSearch.getText().strip().toLowerCase();
+            String name = (member.firstName() + " " + member.lastName()).toLowerCase();
+            if ((ALL_TITLES.equals(selectedTitle) || member.title().equals(selectedTitle))
+                    && name.contains(query)) {
                 grouped.computeIfAbsent(member.title(), ignored -> new ArrayList<>()).add(member);
             }
         }
@@ -121,9 +185,12 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
             for (TitleMember member : entry.getValue()) {
                 JButton rowButton = createEmployeeRowButton(member);
                 listPanel.add(rowButton);
-                listPanel.add(Box.createVerticalStrut(4));
             }
             listPanel.add(Box.createVerticalStrut(6));
+        }
+
+        if (grouped.isEmpty()) {
+            listPanel.add(new JLabel("No matching employees."));
         }
 
         listPanel.revalidate();
@@ -133,7 +200,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
     private JPanel wrapInScrollPane(JPanel filterBar, JPanel content) {
         JScrollPane scroll = new JScrollPane(content);
         scroll.setPreferredSize(new Dimension(560, 360));
-        scroll.setBorder(BorderFactory.createLineBorder(UiTheme.BORDER));
+        scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getVerticalScrollBar().setUnitIncrement(16);
 
         JPanel wrapper = new JPanel(new BorderLayout(0, 10));
@@ -146,21 +213,32 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
     }
 
     private JButton createEmployeeRowButton(TitleMember member) {
-        String label = member.firstName() + " " + member.lastName()
-                + "  —  ID " + member.employeeId();
-        JButton button = new JButton(label);
-        button.setFont(UiTheme.REGULAR_FONT);
-        button.setForeground(UiTheme.FOREGROUND);
-        button.setBackground(UiTheme.BACKGROUND);
-        button.setHorizontalAlignment(SwingConstants.LEFT);
+        String name = member.firstName() + " " + member.lastName();
+        JButton button = new JButton();
+        button.setLayout(new BorderLayout(12, 0));
+        button.getAccessibleContext().setAccessibleName(name + ", ID " + member.employeeId());
+
+        JLabel person = new JLabel();
+        person.putClientProperty("html.disable", true);
+        person.setText(name);
+        person.setIcon(new AvatarIcon(member.firstName(), member.lastName(), 32));
+        person.setIconTextGap(12);
+        JLabel id = new JLabel("ID " + member.employeeId());
+        id.setForeground(new Color(95, 103, 119));
+        button.add(person, BorderLayout.CENTER);
+        button.add(id, BorderLayout.EAST);
+
+        button.setBackground(UiTheme.WHITE);
         button.setFocusPainted(false);
+        button.setContentAreaFilled(false);
         button.setOpaque(true);
         button.setCursor(new Cursor(Cursor.HAND_CURSOR));
         button.setAlignmentX(Component.LEFT_ALIGNMENT);
         button.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(UiTheme.BORDER),
-                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
-        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+                BorderFactory.createMatteBorder(0, 0, 1, 0, UiTheme.BORDER),
+                BorderFactory.createEmptyBorder(7, 10, 7, 10)));
+        button.setPreferredSize(new Dimension(500, 48));
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
 
         button.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
@@ -170,7 +248,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
 
             @Override
             public void mouseExited(java.awt.event.MouseEvent e) {
-                button.setBackground(UiTheme.BACKGROUND);
+                button.setBackground(UiTheme.WHITE);
             }
         });
 
@@ -200,11 +278,15 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
     }
 
     private void reloadAndShow(JButton trigger) {
+        String keepName = nameSearch.getText();
+        String keepTitle = titleFilter == null
+                ? ALL_TITLES
+                : (String) titleFilter.getSelectedItem();
         runRequest(
                 trigger,
                 () -> new MySqlReportRepository().employeesByTitle(),
                 refreshed -> navigator.showScreen(
-                        new ViewEmployeesScreen(navigator, session, refreshed)),
+                        new ViewEmployeesScreen(navigator, session, refreshed, keepName, keepTitle)),
                 "Could not load the employee list.");
     }
 

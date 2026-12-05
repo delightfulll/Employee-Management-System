@@ -76,32 +76,84 @@ public final class UiTheme {
     }
 
     public static JButton navigationButton(String label, Runnable action) {
-        JButton button = createButton(
-                "<html><table width='440' cellpadding='5'>"
-                        + "<tr><td><font color='#FFFFFF'>" + label + "</font></td></tr>"
-                        + "</table></html>");
-
-        button.setFont(REGULAR_FONT);
-        button.setForeground(WHITE);
-        button.setBackground(ACCENT);
-        button.setHorizontalAlignment(SwingConstants.LEFT);
-        button.setPreferredSize(new Dimension(500, 65));
-        button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        NavIcon.Kind kind = switch (label) {
+            case "Reports" -> NavIcon.Kind.CHART;
+            case "Add an employee", "Create account" -> NavIcon.Kind.PLUS;
+            case "View employees" -> NavIcon.Kind.LIST;
+            case "Search employees" -> NavIcon.Kind.SEARCH;
+            case "Manage salary increases" -> NavIcon.Kind.MONEY;
+            case "HR administrator" -> NavIcon.Kind.BRIEFCASE;
+            default -> NavIcon.Kind.PERSON;
+        };
+        String description = switch (label) {
+            case "HR administrator" -> "Sign in as an HR administrator";
+            case "Employee" -> "Sign in as an employee";
+            case "Log in" -> "Use an existing account";
+            case "Create account" -> "Set up a new account";
+            case "Reports" -> "View reports";
+            case "Add an employee" -> "Create a new record";
+            case "View employees" -> "Browse by job title";
+            case "Search employees" -> "Find a specific person";
+            case "Manage salary increases" -> "Apply or revert increases";
+            case "My information" -> "View your own record";
+            default -> "";
+        };
+        JButton button = menuButton(label, description, kind);
         button.addActionListener(event -> action.run());
         return button;
     }
 
-    public static JButton smallNavigationButton(String label, String icon, Runnable action) {
-        String buttonText = label.equals("Back") ? "←" : label;
+    public static JButton menuButton(String label, String description, NavIcon.Kind kind) {
+        JButton button = new RoundedButton(
+                "<html><b>" + label + "</b><br><font size='-1' color='#D3D9E8'>"
+                        + description + "</font></html>") {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                super.paintComponent(graphics);
+                Graphics2D g2 = (Graphics2D) graphics.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(WHITE);
+                g2.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                int x = getWidth() - 26;
+                int y = getHeight() / 2;
+                g2.drawLine(x, y - 5, x + 5, y);
+                g2.drawLine(x + 5, y, x, y + 5);
+                g2.dispose();
+            }
+        };
+        button.getAccessibleContext().setAccessibleName(label);
+        button.setFont(REGULAR_FONT.deriveFont(15f));
+        button.setIcon(new NavIcon(kind));
+        button.setIconTextGap(16);
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+        button.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 40));
+        button.setPreferredSize(new Dimension(500, 66));
+        return button;
+    }
 
-        JButton button = createButton(buttonText);
-        button.setFont(REGULAR_FONT);
-        button.setForeground(WHITE);
-        button.setBackground(ACCENT);
-        button.setPreferredSize(new Dimension(110, 40));
-        button.setMinimumSize(new Dimension(110, 40));
-        button.setMaximumSize(new Dimension(110, 40));
+    public static JButton linkButton(String text) {
+        JButton button = new JButton(text);
+        button.setFont(BOLD_FONT);
+        button.setForeground(ACCENT);
+        button.setBorder(BorderFactory.createEmptyBorder(6, 2, 6, 12));
+        button.setBorderPainted(true);
+        button.setContentAreaFilled(false);
+        button.setOpaque(false);
+        button.setFocusPainted(false);
         button.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        return button;
+    }
+
+    public static JButton smallNavigationButton(String label, String icon, Runnable action) {
+        if (label.equals("Back")) {
+            JButton back = linkButton("\u2190 Back");
+            back.putClientProperty("backLink", true);
+            back.addActionListener(event -> action.run());
+            return back;
+        }
+
+        JButton button = createButton(label);
+        button.setPreferredSize(new Dimension(110, 40));
         button.putClientProperty("smallNavigation", true);
         button.addActionListener(event -> action.run());
         return button;
@@ -120,7 +172,8 @@ public final class UiTheme {
         bottomRight.setBackground(WHITE);
 
         for (JButton button : buttons) {
-            if (button.getClientProperty("smallNavigation") != null) {
+            if (button.getClientProperty("smallNavigation") != null
+                    || button.getClientProperty("backLink") != null) {
                 bottomRight.add(button);
             } else {
                 button.setAlignmentX(Component.CENTER_ALIGNMENT);
@@ -159,8 +212,11 @@ public final class UiTheme {
         bottomRight.setBackground(WHITE);
 
         for (JButton button : buttons) {
-            styleActionButton(button);
-            if (button.getClientProperty("smallNavigation") != null) {
+            boolean backLink = button.getClientProperty("backLink") != null;
+            if (!backLink) {
+                styleActionButton(button);
+            }
+            if (backLink || button.getClientProperty("smallNavigation") != null) {
                 bottomRight.add(button);
             } else {
                 centeredButtons.add(button);
@@ -350,7 +406,7 @@ public final class UiTheme {
         }
     }
 
-    private static final class RoundedButton extends JButton {
+    private static class RoundedButton extends JButton {
         private static final int ARC = 18;
 
         private RoundedButton(String text) {

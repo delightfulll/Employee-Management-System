@@ -1,10 +1,14 @@
 package ui.screens.employee;
 
+import java.util.concurrent.ExecutionException;
+import javax.swing.SwingWorker;
 import auth.AccountSession;
 import auth.AccountSession.Role;
 import dao.EmployeeDAO;
 import model.Employee;
 import ui.common.AbstractFormScreen;
+import ui.common.AvatarIcon;
+import ui.common.Card;
 import ui.common.ScreenNavigator;
 import ui.common.UiTheme;
 import ui.screens.session.SessionDashboardScreen;
@@ -12,14 +16,27 @@ import ui.screens.session.SessionDashboardScreen;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
-import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridLayout;
+import java.awt.RenderingHints;
+import java.math.BigDecimal;
+import java.text.NumberFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JComponent;
 import java.util.Map;
 
 public final class EmployeeDetailsScreen extends AbstractFormScreen {
@@ -62,31 +79,169 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
     }
 
     @Override
+    public boolean usesStandardLayout() {
+        return false;
+    }
+
+    @Override
     protected JPanel buildFormBody() {
         boolean hrAdmin = session.role() == Role.HR_ADMIN;
 
-        JEditorPane output = new JEditorPane("text/html", formatEmployeeDetailsHtml(employee));
-        output.setEditable(false);
-        output.setBackground(UiTheme.WHITE);
-        output.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
-        output.setCaretPosition(0);
-
-        JScrollPane scroll = new JScrollPane(output);
-        scroll.setPreferredSize(new Dimension(560, 380));
-
-        JPanel fields = new JPanel(new BorderLayout(0, 8));
-        fields.add(scroll, BorderLayout.CENTER);
-
         JLabel ssnLabel = new JLabel(maskSSN(employee.getSSN()));
         JButton eyeButton = createEyeToggleButton(ssnLabel, hrAdmin);
+        JPanel ssnRow = new JPanel(new BorderLayout(8, 0));
+        ssnRow.setOpaque(false);
+        ssnRow.add(field("SSN", ssnLabel), BorderLayout.CENTER);
+        ssnRow.add(eyeButton, BorderLayout.EAST);
 
-        JPanel ssnPanel = new JPanel(new BorderLayout(8, 0));
-        ssnPanel.add(new JLabel("SSN:"), BorderLayout.WEST);
-        ssnPanel.add(ssnLabel, BorderLayout.CENTER);
-        ssnPanel.add(eyeButton, BorderLayout.EAST);
+        JPanel grid = new JPanel(new GridLayout(2, 2, 14, 12));
+        grid.setOpaque(false);
+        grid.add(section("Employment",
+                field("Email", employee.getEmail()),
+                field("Hire date", formatDate(employee.getHireDate())),
+                field("Salary", canSeeSalary()
+                        ? formatSalary(employee.getSalary())
+                        : "Restricted")));
+        grid.add(section("Personal",
+                field("Date of birth", formatDate(employee.getDOB())),
+                field("Phone", employee.getPhone()),
+                ssnRow));
+        grid.add(section("Emergency contact",
+                field("Name", employee.getEmergencyContactName()),
+                field("Mobile", employee.getEmergencyContactMobile())));
+        grid.add(section("Address",
+                field("Street", employee.getStreetAddress()),
+                field("City and state", displayValue(employee.getCity()) + ", "
+                        + displayValue(employee.getState())),
+                field("ZIP code", employee.getZip())));
+        grid.setPreferredSize(new Dimension(580, grid.getPreferredSize().height));
 
-        fields.add(ssnPanel, BorderLayout.SOUTH);
-        return fields;
+        JPanel page = new JPanel(new BorderLayout(0, 14));
+        page.setOpaque(false);
+        page.add(banner(), BorderLayout.NORTH);
+        page.add(grid, BorderLayout.CENTER);
+        return page;
+    }
+
+    private JPanel banner() {
+        JPanel banner = new JPanel(new BorderLayout(16, 0)) {
+            @Override
+            protected void paintComponent(Graphics graphics) {
+                Graphics2D g2 = (Graphics2D) graphics.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(UiTheme.ACCENT);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 20, 20);
+                g2.dispose();
+            }
+        };
+        banner.setOpaque(false);
+        banner.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
+        banner.add(new JLabel(new AvatarIcon(employee.getFname(), employee.getLname(), 60)),
+                BorderLayout.WEST);
+
+        JLabel name = plainLabel(displayValue(employee.getFname()) + " "
+                + displayValue(employee.getLname()));
+        name.setFont(new Font("Avenir Next", Font.BOLD, 22));
+        name.setForeground(UiTheme.WHITE);
+        JLabel id = new JLabel("ID " + employee.getEmpID());
+        id.setForeground(new Color(211, 217, 232));
+
+        JLabel assignment = plainLabel(" ");
+        assignment.setForeground(new Color(211, 217, 232));
+        loadAssignment(assignment);
+
+        JPanel text = new JPanel(new GridLayout(3, 1));
+        text.setOpaque(false);
+        text.add(name);
+        text.add(assignment);
+        text.add(id);
+        banner.add(text, BorderLayout.CENTER);
+        return banner;
+    }
+
+    private boolean canSeeSalary() {
+        return session.role() == Role.HR_ADMIN
+                || ownRecord
+                || Integer.valueOf(employee.getEmpID()).equals(session.employeeId());
+    }
+
+    private void loadAssignment(JLabel target) {
+        new SwingWorker<String, Void>() {
+            @Override
+            protected String doInBackground() throws Exception {
+                return new EmployeeDAO().getAssignmentSummary(employee.getEmpID());
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    target.setText(get());
+                    target.setToolTipText(target.getText());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (ExecutionException e) {
+                    e.getCause().printStackTrace();
+                    target.setText("Job title unavailable");
+                }
+            }
+        }.execute();
+    }
+
+    private static JPanel section(String heading, JComponent... rows) {
+        JPanel stack = new JPanel();
+        stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
+        stack.setOpaque(false);
+
+        JLabel title = new JLabel(heading);
+        title.setFont(new Font("Avenir Next", Font.BOLD, 15));
+        title.setForeground(UiTheme.ACCENT);
+        title.setAlignmentX(Component.LEFT_ALIGNMENT);
+        stack.add(title);
+        for (JComponent row : rows) {
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
+            stack.add(Box.createVerticalStrut(8));
+            stack.add(row);
+        }
+
+        Card card = new Card(new BorderLayout(), 14);
+        card.add(stack, BorderLayout.NORTH);
+        return card;
+    }
+
+    private static JPanel field(String name, Object value) {
+        JLabel label = plainLabel(displayValue(value));
+        label.setToolTipText(label.getText());
+        return field(name, label);
+    }
+
+    private static JPanel field(String name, JLabel value) {
+        JLabel caption = new JLabel(name);
+        caption.setFont(UiTheme.REGULAR_FONT.deriveFont(12f));
+        caption.setForeground(new Color(95, 103, 119));
+        value.setFont(UiTheme.BOLD_FONT);
+
+        JPanel panel = new JPanel(new GridLayout(2, 1));
+        panel.setOpaque(false);
+        panel.add(caption);
+        panel.add(value);
+        return panel;
+    }
+
+    /** Label that never interprets stored text as HTML. */
+    private static JLabel plainLabel(String text) {
+        JLabel label = new JLabel();
+        label.putClientProperty("html.disable", true);
+        label.setText(text);
+        return label;
+    }
+
+    private static String formatDate(LocalDate date) {
+        return date == null ? null : date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US));
+    }
+
+    private static String formatSalary(BigDecimal salary) {
+        return salary == null ? null : NumberFormat.getCurrencyInstance(Locale.US).format(salary);
     }
 
     private JButton createEyeToggleButton(JLabel ssnLabel, boolean hrAdmin) {
@@ -140,10 +295,10 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                 editMyInfo.addActionListener(event -> navigator.showScreen(
                         new CompleteProfileScreen(navigator, session, employee, true)));
                 defaultBtn = editMyInfo;
-                return UiTheme.actions(editMyInfo, back);
+                return transparent(UiTheme.actions(editMyInfo, back));
             }
             defaultBtn = back;
-            return UiTheme.actions(back);
+            return transparent(UiTheme.actions(back));
         }
 
         JButton edit = UiTheme.createButton("Edit employee");
@@ -161,7 +316,17 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         delete.addActionListener(event -> confirmDeleteEmployee());
 
         defaultBtn = edit;
-        return UiTheme.actions(edit, delete, back);
+        return transparent(UiTheme.actions(edit, delete, back));
+    }
+
+    private static JPanel transparent(JPanel panel) {
+        panel.setOpaque(false);
+        for (Component child : panel.getComponents()) {
+            if (child instanceof JPanel nested) {
+                transparent(nested);
+            }
+        }
+        return panel;
     }
 
     private void loadForEdit(JButton edit, JButton... otherButtons) {
@@ -257,64 +422,6 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                     }
                 },
                 "The employee could not be deleted. No partial deletion was committed.");
-    }
-
-    private static String formatEmployeeDetailsHtml(Employee employee) {
-        return """
-                <html>
-                <body style="font-family: 'Avenir Next', sans-serif; font-size: 13px; color: #233044; margin: 0;">
-                <p style="margin-top: 0;"><b>EMPLOYEE INFORMATION</b></p>
-                <p>
-                Employee ID: %s<br>
-                First name: %s<br>
-                Last name: %s<br>
-                Email: %s<br>
-                Hire date: %s<br>
-                Salary: %s
-                </p>
-
-                <p><b>PERSONAL INFORMATION</b></p>
-                <p>
-                Date of birth: %s<br>
-                Phone: %s
-                </p>
-
-                <p><b>EMERGENCY CONTACT</b></p>
-                <p>
-                Contact name: %s<br>
-                Contact mobile: %s
-                </p>
-
-                <p><b>ADDRESS INFORMATION</b></p>
-                <p style="margin-bottom: 0;">
-                Street address: %s<br>
-                City: %s<br>
-                State: %s<br>
-                ZIP code: %s
-                </p>
-                </body>
-                </html>
-                """.formatted(
-                employee.getEmpID(),
-                escapeHtml(displayValue(employee.getFname())),
-                escapeHtml(displayValue(employee.getLname())),
-                escapeHtml(displayValue(employee.getEmail())),
-                escapeHtml(displayValue(employee.getHireDate())),
-                escapeHtml(displayValue(employee.getSalary())),
-                escapeHtml(displayValue(employee.getDOB())),
-                escapeHtml(displayValue(employee.getPhone())),
-                escapeHtml(displayValue(employee.getEmergencyContactName())),
-                escapeHtml(displayValue(employee.getEmergencyContactMobile())),
-                escapeHtml(displayValue(employee.getStreetAddress())),
-                escapeHtml(displayValue(employee.getCity())),
-                escapeHtml(displayValue(employee.getState())),
-                escapeHtml(displayValue(employee.getZip())));
-    }
-
-    private static String escapeHtml(String text) {
-        return text.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;");
     }
 
     private static String displayValue(Object value) {

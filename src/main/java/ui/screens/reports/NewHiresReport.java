@@ -3,6 +3,7 @@ package ui.screens.reports;
 import auth.AccountSession;
 import reports.ReportRepository;
 import ui.common.ScreenNavigator;
+import ui.common.Tables;
 import ui.common.UiTheme;
 
 import javax.swing.JButton;
@@ -24,8 +25,19 @@ public final class NewHiresReport extends AbstractReportDefinition {
         super(navigator, session, repository);
         panel = new JPanel(new GridLayout(0, 1, 0, 6));
         panel.setBackground(UiTheme.WHITE);
-        UiTheme.addField(panel, "Start date (YYYY-MM-DD)", start);
-        UiTheme.addField(panel, "End date (YYYY-MM-DD)", end);
+        start.setText(LocalDate.now().withDayOfYear(1).toString());
+        end.setText(LocalDate.now().toString());
+        UiTheme.addField(panel, "Start date (YYYY-MM-DD, e.g. 2026-01-31)", start);
+        UiTheme.addField(panel, "End date (YYYY-MM-DD, e.g. 2026-12-31)", end);
+    }
+
+    private void showHires(Object[][] rows) {
+        if (rows.length == 0) {
+            navigator.showInfo("No matching records were found.");
+            return;
+        }
+        showCloseDialog(Tables.create(
+                new String[] { "Name", "Job title", "Division", "Hire date" }, rows, 760, 360));
     }
 
     @Override
@@ -57,17 +69,15 @@ public final class NewHiresReport extends AbstractReportDefinition {
 
         navigator.runRequest(
                 trigger,
-                () -> reportHtml(
-                        new String[] { "Name", "Job title", "Division", "Hire date" },
-                        repository.newHires(from, to).stream()
-                                .map(row -> new String[] {
-                                        row.firstName() + " " + row.lastName(),
-                                        row.jobTitle(),
-                                        row.division(),
-                                        String.valueOf(row.hireDate())
-                                })
-                                .toList()),
-                this::showHtmlDialog,
+                () -> repository.newHires(from, to).stream()
+                        .map(row -> new Object[] {
+                                row.firstName() + " " + row.lastName(),
+                                row.jobTitle(),
+                                row.division(),
+                                String.valueOf(row.hireDate())
+                        })
+                        .toArray(Object[][]::new),
+                this::showHires,
                 "The database could not load the report.",
                 backButton);
     }

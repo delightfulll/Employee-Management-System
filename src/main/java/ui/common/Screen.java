@@ -10,6 +10,11 @@ public interface Screen {
 
     JButton defaultButton();
 
+    /** Screens that draw their own header return false. */
+    default boolean usesStandardLayout() {
+        return true;
+    }
+
     default void onShown() {
     }
 }

@@ -51,7 +51,7 @@ public final class SignInScreen extends AbstractFormScreen {
                 "Log in",
                 username,
                 role,
-                () -> navigator.showScreen(new RoleMenuScreen(navigator, role)),
+                () -> navigator.showScreen(new WelcomeScreen(navigator)),
                 session -> {
                     if (session.role() == Role.EMPLOYEE && session.employeeId() != null) {
                         navigator.runRequest(

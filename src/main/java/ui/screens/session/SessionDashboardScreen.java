@@ -9,7 +9,7 @@ import ui.SalaryAdjustmentWindow;
 import ui.common.AbstractScreen;
 import ui.common.ScreenNavigator;
 import ui.common.UiTheme;
-import ui.screens.auth.WelcomeScreen;
+import ui.screens.auth.SignInScreen;
 import ui.screens.employee.AddEmployeeScreen;
 import ui.screens.employee.EmployeeDetailsScreen;
 import ui.screens.employee.EmployeeSearchScreen;
@@ -43,7 +43,8 @@ public final class SessionDashboardScreen extends AbstractScreen {
         JButton logout = UiTheme.smallNavigationButton(
                 "Log out",
                 "↪",
-                () -> navigator.showScreen(new WelcomeScreen(navigator)));
+                // Log out lands on the login screen (Back from there goes to the role menu).
+                () -> navigator.showScreen(SignInScreen.forRole(navigator, session.role(), "")));
 
         defaultBtn = reports;
 
