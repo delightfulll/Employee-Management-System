@@ -3,7 +3,6 @@ package ui.screens.auth;
 import auth.AccountSession;
 import auth.AccountSession.Role;
 import dao.EmployeeDAO;
-import model.Employee;
 import ui.common.AbstractFormScreen;
 import ui.common.ScreenNavigator;
 import ui.common.UiTheme;

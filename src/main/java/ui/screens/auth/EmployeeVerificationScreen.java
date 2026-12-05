@@ -1,6 +1,4 @@
 package ui.screens.auth;
-
-import auth.AccountSession.Role;
 import ui.common.AbstractFormScreen;
 import ui.common.ScreenNavigator;
 import ui.common.UiTheme;
