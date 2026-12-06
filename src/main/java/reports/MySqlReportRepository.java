@@ -60,10 +60,23 @@ public final class MySqlReportRepository implements ReportRepository {
     @Override
     public List<NewHire> newHires(LocalDate start, LocalDate end) throws SQLException {
         return query("""
-                SELECT Fname, Lname, HireDate FROM employees
-                WHERE HireDate >= ? AND HireDate < ?
-                ORDER BY HireDate DESC, Lname, Fname, empID
-                """, row -> new NewHire(row.getString("Fname"), row.getString("Lname"),
+                SELECT e.Fname, e.Lname,
+                       COALESCE(GROUP_CONCAT(DISTINCT j.job_title ORDER BY j.job_title SEPARATOR ', '), 'Unassigned') AS job_title,
+                       COALESCE(GROUP_CONCAT(DISTINCT d.Name ORDER BY d.Name SEPARATOR ', '), 'Unassigned') AS division,
+                       e.HireDate
+                FROM employees e
+                LEFT JOIN employee_job_titles ejt ON e.empID = ejt.empID
+                LEFT JOIN job_titles j ON ejt.job_titleID = j.job_titleID
+                LEFT JOIN employee_division ed ON e.empID = ed.empID
+                LEFT JOIN division d ON ed.divID = d.divID
+                WHERE e.HireDate >= ? AND e.HireDate < ?
+                GROUP BY e.empID, e.Fname, e.Lname, e.HireDate
+                ORDER BY e.HireDate DESC, e.Lname, e.Fname, e.empID
+                """, row -> new NewHire(
+                row.getString("Fname"),
+                row.getString("Lname"),
+                row.getString("job_title"),
+                row.getString("division"),
                 row.getObject("HireDate", LocalDate.class)), start, end.plusDays(1));
     }
 

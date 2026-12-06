@@ -12,14 +12,19 @@ public final class AccountService {
     private static final byte[] DUMMY_SALT = Passwords.newSalt();
     private static final byte[] DUMMY_HASH = new byte[Passwords.HASH_BYTES];
 
+    public record VerifiedEmployee(int employeeId, String firstName, String lastName, String email) {
+    }
+
     public Optional<AccountSession> authenticate(String username, char[] password) throws SQLException {
         if (password.length > 128) {
             return Optional.empty();
         }
 
         String sql = """
-                SELECT password_salt, password_hash, account_role, employee_id
-                FROM app_accounts WHERE username = ? AND enabled = TRUE
+                SELECT a.password_salt, a.password_hash, a.account_role, a.employee_id, e.Fname
+                FROM app_accounts a
+                LEFT JOIN employees e ON a.employee_id = e.empID
+                WHERE a.username = ? AND a.enabled = TRUE
                 """;
         String normalized = normalizeUsername(username);
         try (var connection = DatabaseConnection.getConnection();
@@ -36,7 +41,11 @@ public final class AccountService {
                     if (role == AccountSession.Role.EMPLOYEE && (employeeId == null || employeeId <= 0)) {
                         return Optional.empty();
                     }
-                    return Optional.of(new AccountSession(normalized, role, employeeId));
+                    String firstName = result.getString("Fname");
+                    if (firstName != null) {
+                        firstName = firstName.strip();
+                    }
+                    return Optional.of(new AccountSession(normalized, role, employeeId, firstName));
                 }
             }
         }
@@ -50,6 +59,83 @@ public final class AccountService {
             throw new IllegalArgumentException("An HR administrator must sign in to create accounts.");
         }
         createAccount(username, role, employeeId, password);
+    }
+
+    public VerifiedEmployee verifyEmployeeForRegistration(
+            String firstName, String lastName, String ssn, Integer employeeId) throws SQLException {
+        String cleanFirst = firstName == null ? "" : firstName.strip();
+        String cleanLast = lastName == null ? "" : lastName.strip();
+        if (cleanFirst.isEmpty() || cleanLast.isEmpty()) {
+            throw new IllegalArgumentException("First name and last name are required.");
+        }
+
+        String rawSsn = ssn == null ? "" : ssn.strip();
+        if (!rawSsn.matches("[0-9]{3}-[0-9]{2}-[0-9]{4}")) {
+            throw new IllegalArgumentException("Enter SSN in XXX-XX-XXXX format (e.g. 123-45-6789).");
+        }
+        String normalizedSsn = rawSsn.replace("-", "");
+
+        if (employeeId != null && employeeId <= 0) {
+            throw new IllegalArgumentException("Enter a valid positive employee ID.");
+        }
+
+        String sql = """
+                SELECT e.empID, e.Fname, e.Lname, e.email,
+                       EXISTS (SELECT 1 FROM app_accounts a WHERE a.employee_id = e.empID) AS has_account
+                FROM employees e
+                WHERE LOWER(TRIM(e.Fname)) = LOWER(?)
+                  AND LOWER(TRIM(e.Lname)) = LOWER(?)
+                  AND REPLACE(e.SSN, '-', '') = ?
+                """ + (employeeId != null ? " AND e.empID = ?" : "");
+
+        VerifiedEmployee matched = null;
+        boolean hasAccount = false;
+        int matchCount = 0;
+
+        try (var connection = DatabaseConnection.getConnection();
+             var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, cleanFirst);
+            statement.setString(2, cleanLast);
+            statement.setString(3, normalizedSsn);
+            if (employeeId != null) {
+                statement.setInt(4, employeeId);
+            }
+
+            try (var result = statement.executeQuery()) {
+                while (result.next()) {
+                    matchCount++;
+                    if (matchCount == 1) {
+                        matched = new VerifiedEmployee(
+                                result.getInt("empID"),
+                                result.getString("Fname"),
+                                result.getString("Lname"),
+                                result.getString("email"));
+                        hasAccount = result.getBoolean("has_account");
+                    }
+                }
+            }
+        }
+
+        if (matchCount == 0) {
+            throw new IllegalArgumentException(
+                    "No matching employee record found. Check your name, SSN, and employee ID.");
+        }
+        if (matchCount > 1) {
+            throw new IllegalArgumentException(
+                    "Multiple matching employee records found. Enter your employee ID as well.");
+        }
+        if (hasAccount) {
+            throw new IllegalArgumentException(
+                    "An account already exists for this employee. Please log in instead.");
+        }
+        return matched;
+    }
+
+    public void registerEmployeeAccount(
+            String firstName, String lastName, String ssn, Integer employeeId,
+            String username, char[] password) throws SQLException {
+        VerifiedEmployee verified = verifyEmployeeForRegistration(firstName, lastName, ssn, employeeId);
+        createAccount(username, AccountSession.Role.EMPLOYEE, verified.employeeId(), password);
     }
 
     public boolean testRegistrationEnabled() {
@@ -91,6 +177,12 @@ public final class AccountService {
             statement.setString(4, role.name());
             statement.setObject(5, employeeId, Types.INTEGER);
             statement.executeUpdate();
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 1062) {
+                throw new IllegalArgumentException(
+                        "That username is already taken or this employee already has an account.");
+            }
+            throw e;
         } finally {
             Arrays.fill(hash, (byte) 0);
         }
