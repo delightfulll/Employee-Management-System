@@ -22,12 +22,22 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Form for an HR administrator to edit every field of an employee, including salary,
+ * personal details, address and division.
+ *
+ * Validation happens here; saving is delegated to EmployeeDAO.updateEmployee, which writes
+ * all changes in one transaction.
+ */
 public final class EditEmployeeScreen extends AbstractFormScreen {
+    // The employee being edited and the signed-in administrator
     private final Employee employee;
     private final AccountSession session;
+    // Divisions available in the drop-down and the employee's current division (null if none)
     private final Map<Integer, String> divisions;
     private final Integer currentDivisionId;
 
+    // Input fields
     private JTextField first;
     private JTextField last;
     private JTextField email;
@@ -42,12 +52,23 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
     private JTextField city;
     private JTextField state;
     private JTextField zip;
+    // Division drop-down and the list of IDs matching each position (index 0 = unassigned)
     private JComboBox<String> divisionBox;
     private List<Integer> divisionIds;
 
+    // Action buttons
     private JButton save;
     private JButton cancel;
 
+    /**
+     * Creates the screen.
+     *
+     * @param navigator the window controller
+     * @param employee the employee to edit
+     * @param session the signed-in administrator
+     * @param divisions all divisions (ID to name)
+     * @param currentDivisionId the employee's current division, or null
+     */
     public EditEmployeeScreen(
             ScreenNavigator navigator,
             Employee employee,
@@ -61,13 +82,24 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         this.currentDivisionId = currentDivisionId;
     }
 
+    /**
+     * Returns the heading including the employee ID.
+     *
+     * @return the title
+     */
     @Override
     public String title() {
         return "Edit employee | ID " + employee.getEmpID();
     }
 
+    /**
+     * Builds the fields, pre-filled with the employee's current data.
+     *
+     * @return the form body
+     */
     @Override
     protected JPanel buildFormBody() {
+        // Text fields start with the current values (null values become empty text)
         first = new JTextField(employee.getFname(), 22);
         last = new JTextField(employee.getLname(), 22);
         email = new JTextField(employee.getEmail(), 22);
@@ -86,6 +118,7 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         state = new JTextField(valueOrEmpty(employee.getState()), 22);
         zip = UiTheme.createZipField(valueOrEmpty(employee.getZip()));
 
+        // Division drop-down: first entry means "no division", then every division; the current one is selected
         divisionBox = UiTheme.createComboBox();
         divisionIds = new ArrayList<>();
         divisionBox.addItem("— Unassigned —");
@@ -103,6 +136,7 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
                 first.getPreferredSize().width,
                 Math.max(first.getPreferredSize().height, 30)));
 
+        // Two-column grid: label and field
         JPanel fields = new JPanel(new GridLayout(0, 2, 8, 6));
         UiTheme.addField(fields, "First name", first);
         UiTheme.addField(fields, "Last name", last);
@@ -120,6 +154,7 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         UiTheme.addField(fields, "ZIP code", zip);
         UiTheme.addField(fields, "Division", divisionBox);
 
+        // The long form scrolls so it fits on small screens
         JScrollPane scroll = new JScrollPane(fields);
         scroll.setPreferredSize(new Dimension(570, 430));
 
@@ -128,9 +163,15 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         return content;
     }
 
+    /**
+     * Builds the Save and Cancel buttons.
+     *
+     * @return the action bar
+     */
     @Override
     protected JPanel buildActionBar() {
         save = UiTheme.createButton("Save changes");
+        // Cancel returns to the details screen without saving
         cancel = UiTheme.smallNavigationButton(
                 "Cancel",
                 "←",
@@ -141,22 +182,29 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         return UiTheme.actions(save, cancel);
     }
 
+    /**
+     * Validates all fields, copies them into the employee object and saves in the background.
+     */
     private void submit() {
         try {
+            // Required core fields
             employee.setFname(required(first, "First name"));
             employee.setLname(required(last, "Last name"));
             employee.setEmail(required(email, "Email"));
             employee.setHireDate(LocalDate.parse(required(hireDate, "Hire date")));
 
+            // Salary must be a non-negative number
             BigDecimal pay = new BigDecimal(required(salary, "Salary"));
             if (pay.signum() < 0) {
                 throw new IllegalArgumentException("Salary must be zero or greater.");
             }
             employee.setSalary(pay);
 
+            // SSN format check
             String socialSecurity = requireFormattedSsn(required(ssn, "SSN"));
             employee.setSSN(socialSecurity);
 
+            // Optional personal details: blank is allowed, but anything entered must be valid
             String dobText = birthDate.getText().strip();
             LocalDate dob = dobText.isEmpty() ? null : LocalDate.parse(dobText);
             if (dob != null && dob.isAfter(LocalDate.now())) {
@@ -178,10 +226,12 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
             employee.setState(state.getText().strip());
             employee.setZip(zipText.isEmpty() ? "" : requireValidZip(zipText));
 
+            // Index 0 is "unassigned", which maps to a null division ID
             Integer selectedDivisionId = divisionBox.getSelectedIndex() >= 0
                     ? divisionIds.get(divisionBox.getSelectedIndex())
                     : null;
 
+            // Save in the background and return to the details screen on success
             runRequest(
                     save,
                     () -> new EmployeeDAO().updateEmployee(employee, selectedDivisionId),
@@ -197,6 +247,7 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
                     "The employee information could not be saved.",
                     cancel);
         } catch (DateTimeParseException e) {
+            // Friendly messages for bad input
             showError("Enter dates in YYYY-MM-DD format.");
         } catch (NumberFormatException e) {
             showError("Enter a valid numeric salary.");
@@ -205,6 +256,11 @@ public final class EditEmployeeScreen extends AbstractFormScreen {
         }
     }
 
+    /**
+     * Returns the default (Enter) button.
+     *
+     * @return the save button
+     */
     @Override
     public JButton defaultButton() {
         return save;

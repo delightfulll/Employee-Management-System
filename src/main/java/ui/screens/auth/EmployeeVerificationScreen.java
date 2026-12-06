@@ -8,7 +8,14 @@ import javax.swing.JPanel;
 import javax.swing.JTextField;
 import java.awt.GridLayout;
 
+/**
+ * First step of employee self-registration.
+ * The employee proves their identity by entering name and SSN (and optionally their
+ * employee ID). Only if the data matches an employee without an account can they
+ * continue to EmployeeAccountSetupScreen to choose a username and password.
+ */
 public final class EmployeeVerificationScreen extends AbstractFormScreen {
+    // Input fields and buttons created in buildFormBody() and buildActionBar()
     private JTextField firstName;
     private JTextField lastName;
     private JTextField ssn;
@@ -16,16 +23,31 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
     private JButton verify;
     private JButton back;
 
+    /**
+     * Creates the screen.
+     *
+     * @param navigator the window controller
+     */
     public EmployeeVerificationScreen(ScreenNavigator navigator) {
         super(navigator);
     }
 
     @Override
+    /**
+     * Returns the heading.
+     *
+     * @return the title
+     */
     public String title() {
         return "Verify your employee record";
     }
 
     @Override
+    /**
+     * Builds the verification fields. The SSN field formats input automatically.
+     *
+     * @return the form body
+     */
     protected JPanel buildFormBody() {
         firstName = new JTextField(22);
         lastName = new JTextField(22);
@@ -40,6 +62,11 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
         return fields;
     }
 
+    /**
+     * Builds the Verify and Back buttons.
+     *
+     * @return the action bar
+     */
     @Override
     protected JPanel buildActionBar() {
         verify = UiTheme.createButton("Verify identity");
@@ -51,16 +78,22 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
         return UiTheme.actions(verify, back);
     }
 
+    /**
+     * Validates the form and verifies the employee in the background.
+     */
     private void submit() {
+        // Trim the input
         String first = firstName.getText().strip();
         String last = lastName.getText().strip();
         String idText = employeeId.getText().strip();
 
+        // Names are mandatory
         if (first.isEmpty() || last.isEmpty()) {
             showError("First name and last name are required.");
             return;
         }
 
+        // SSN format is checked by a shared helper in AbstractScreen
         String socialSecurity;
         try {
             socialSecurity = requireFormattedSsn(ssn.getText());
@@ -69,6 +102,7 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
             return;
         }
 
+        // Employee ID is optional but must be a number when given
         Integer id = null;
         if (!idText.isEmpty()) {
             try {
@@ -79,9 +113,11 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
             }
         }
 
+        // Lambda needs an effectively final copy
         Integer parsedId = id;
         back.setEnabled(false);
 
+        // On success, pass the verified employee and the entered details to the next step
         runRequest(
                 verify,
                 () -> navigator.accountService().verifyEmployeeForRegistration(
@@ -92,11 +128,19 @@ public final class EmployeeVerificationScreen extends AbstractFormScreen {
                 back);
     }
 
+    /**
+     * Returns the default (Enter) button.
+     *
+     * @return the verify button
+     */
     @Override
     public JButton defaultButton() {
         return verify;
     }
 
+    /**
+     * Puts the cursor in the first name field.
+     */
     @Override
     public void onShown() {
         firstName.requestFocusInWindow();

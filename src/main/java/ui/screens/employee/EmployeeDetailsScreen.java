@@ -39,14 +39,35 @@ import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import java.util.Map;
 
+/**
+ * Read-only profile page for one employee, laid out as a header banner plus four cards
+ * (employment, personal, emergency contact, address).
+ *
+ * What is shown depends on who is looking: HR administrators see everything and get Edit and
+ * Delete buttons; employees see their own full record (with an "Edit my info" button) but
+ * other people's salary is hidden and their SSN cannot be revealed.
+ */
 public final class EmployeeDetailsScreen extends AbstractFormScreen {
+    // The employee being displayed and whether it is the signed-in user's own record
     private final Employee employee;
     private final boolean ownRecord;
+    // The signed-in user (decides which data and buttons are available)
     private final AccountSession session;
+    // Optional custom action for Back (used by the search-results screen to return to its list)
     private final Runnable onBack;
 
+    // The button triggered by Enter (depends on the role)
     private JButton defaultBtn;
 
+    /**
+     * Creates the details screen with the default Back behavior.
+     *
+     * @param navigator the window controller
+     * @param employee the employee to display
+     * @param ownRecord true if this is the signed-in user's own record
+     * @param demographics extra demographic data (currently unused; kept for compatibility)
+     * @param session the signed-in user
+     */
     public EmployeeDetailsScreen(
             ScreenNavigator navigator,
             Employee employee,
@@ -56,6 +77,16 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         this(navigator, employee, ownRecord, demographics, session, null);
     }
 
+    /**
+     * Creates the details screen with a custom Back action.
+     *
+     * @param navigator the window controller
+     * @param employee the employee to display
+     * @param ownRecord true if this is the signed-in user's own record
+     * @param demographics extra demographic data (currently unused; kept for compatibility)
+     * @param session the signed-in user
+     * @param onBack action for the Back button, or null for the default
+     */
     public EmployeeDetailsScreen(
             ScreenNavigator navigator,
             Employee employee,
@@ -70,6 +101,11 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         this.onBack = onBack;
     }
 
+    /**
+     * Returns the heading, which is personalized for an employee's own record.
+     *
+     * @return the title
+     */
     @Override
     public String title() {
         if (session.role() != Role.HR_ADMIN && ownRecord) {
@@ -78,15 +114,27 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         return "Employee details";
     }
 
+    /**
+     * This screen draws its own banner and cards, so the standard heading and card are not used.
+     *
+     * @return false
+     */
     @Override
     public boolean usesStandardLayout() {
         return false;
     }
 
+    /**
+     * Builds the banner and the grid of information cards.
+     *
+     * @return the form body
+     */
     @Override
     protected JPanel buildFormBody() {
+        // Only HR administrators may reveal any employee's SSN
         boolean hrAdmin = session.role() == Role.HR_ADMIN;
 
+        // SSN is masked until the user clicks the eye button
         JLabel ssnLabel = new JLabel(maskSSN(employee.getSSN()));
         JButton eyeButton = createEyeToggleButton(ssnLabel, hrAdmin);
         JPanel ssnRow = new JPanel(new BorderLayout(8, 0));
@@ -96,9 +144,11 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
 
         JPanel grid = new JPanel(new GridLayout(2, 2, 14, 12));
         grid.setOpaque(false);
+        // Four sections in a 2x2 grid
         grid.add(section("Employment",
                 field("Email", employee.getEmail()),
                 field("Hire date", formatDate(employee.getHireDate())),
+                // Salary is confidential: only HR, or the employee themselves, may see it
                 field("Salary", canSeeSalary()
                         ? formatSalary(employee.getSalary())
                         : "Restricted")));
@@ -123,7 +173,13 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         return page;
     }
 
+    /**
+     * Builds the colored banner with avatar, name, job title/division and employee ID.
+     *
+     * @return the banner panel
+     */
     private JPanel banner() {
+        // Rounded accent-colored background painted manually
         JPanel banner = new JPanel(new BorderLayout(16, 0)) {
             @Override
             protected void paintComponent(Graphics graphics) {
@@ -136,9 +192,11 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         };
         banner.setOpaque(false);
         banner.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
+        // Circle with the person's initials
         banner.add(new JLabel(new AvatarIcon(employee.getFname(), employee.getLname(), 60)),
                 BorderLayout.WEST);
 
+        // Plain labels never interpret stored text as HTML
         JLabel name = plainLabel(displayValue(employee.getFname()) + " "
                 + displayValue(employee.getLname()));
         name.setFont(new Font("Avenir Next", Font.BOLD, 22));
@@ -146,6 +204,7 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         JLabel id = new JLabel("ID " + employee.getEmpID());
         id.setForeground(new Color(211, 217, 232));
 
+        // Job title and division are loaded in the background so the page opens immediately
         JLabel assignment = plainLabel(" ");
         assignment.setForeground(new Color(211, 217, 232));
         loadAssignment(assignment);
@@ -159,20 +218,32 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         return banner;
     }
 
+    /**
+     * Decides whether the salary may be displayed to the current user.
+     *
+     * @return true for HR administrators and for the employee's own record
+     */
     private boolean canSeeSalary() {
         return session.role() == Role.HR_ADMIN
                 || ownRecord
                 || Integer.valueOf(employee.getEmpID()).equals(session.employeeId());
     }
 
+    /**
+     * Loads the job title and division summary in the background and puts it in a label.
+     *
+     * @param target the label to update
+     */
     private void loadAssignment(JLabel target) {
         new SwingWorker<String, Void>() {
+            // Background thread: database query
             @Override
             protected String doInBackground() throws Exception {
                 return new EmployeeDAO().getAssignmentSummary(employee.getEmpID());
             }
 
             @Override
+            // UI thread: update the label, or show a fallback text if the query failed
             protected void done() {
                 try {
                     target.setText(get());
@@ -187,6 +258,13 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         }.execute();
     }
 
+    /**
+     * Builds one titled card containing several label/value rows.
+     *
+     * @param heading the card title
+     * @param rows the rows to show
+     * @return the card
+     */
     private static JPanel section(String heading, JComponent... rows) {
         JPanel stack = new JPanel();
         stack.setLayout(new BoxLayout(stack, BoxLayout.Y_AXIS));
@@ -209,12 +287,26 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         return card;
     }
 
+    /**
+     * Builds a caption-above-value row.
+     *
+     * @param name the caption
+     * @param value the value (null or blank shows "Not provided")
+     * @return the row panel
+     */
     private static JPanel field(String name, Object value) {
         JLabel label = plainLabel(displayValue(value));
         label.setToolTipText(label.getText());
         return field(name, label);
     }
 
+    /**
+     * Builds a caption-above-value row using an existing label for the value (so it can be changed later, as with the SSN).
+     *
+     * @param name the caption
+     * @param value the label that shows the value
+     * @return the row panel
+     */
     private static JPanel field(String name, JLabel value) {
         JLabel caption = new JLabel(name);
         caption.setFont(UiTheme.REGULAR_FONT.deriveFont(12f));
@@ -236,17 +328,37 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         return label;
     }
 
+    /**
+     * Formats a date for display, for example "Mar 5, 2024".
+     *
+     * @param date the date, or null
+     * @return the formatted text, or null
+     */
     private static String formatDate(LocalDate date) {
         return date == null ? null : date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US));
     }
 
+    /**
+     * Formats a salary as US currency, for example "$52,000.00".
+     *
+     * @param salary the amount, or null
+     * @return the formatted text, or null
+     */
     private static String formatSalary(BigDecimal salary) {
         return salary == null ? null : NumberFormat.getCurrencyInstance(Locale.US).format(salary);
     }
 
+    /**
+     * Creates the small eye button that shows or hides the SSN.
+     *
+     * @param ssnLabel the label that displays the SSN
+     * @param hrAdmin true if the viewer is an HR administrator
+     * @return the button
+     */
     private JButton createEyeToggleButton(JLabel ssnLabel, boolean hrAdmin) {
         JButton eyeButton = new JButton();
         eyeButton.setIcon(new UiTheme.EyeIcon(false));
+        // Tooltip describes the action the button will perform
         eyeButton.setToolTipText("View SSN");
         eyeButton.setPreferredSize(new Dimension(28, 28));
         eyeButton.setBorder(BorderFactory.createEmptyBorder(2, 2, 2, 2));
@@ -256,6 +368,7 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         eyeButton.setOpaque(false);
         eyeButton.setCursor(new Cursor(Cursor.HAND_CURSOR));
 
+        // Authorization: only HR or the owner of the record may reveal the SSN
         eyeButton.addActionListener(event -> {
             if (!hrAdmin && !ownRecord) {
                 showError("You can only view your own full Social Security Number. "
@@ -263,6 +376,7 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                 return;
             }
 
+            // Toggle between the masked and the full value
             boolean currentlyMasked = ssnLabel.getText().equals(maskSSN(employee.getSSN()));
             if (currentlyMasked) {
                 ssnLabel.setText(displayValue(employee.getSSN()));
@@ -278,7 +392,13 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
     }
 
     @Override
+    /**
+     * Builds the buttons. Employees get "Edit my info" for their own record, HR gets Edit and Delete.
+     *
+     * @return the action bar
+     */
     protected JPanel buildActionBar() {
+        // Back goes to the custom destination, the dashboard (own record) or the search screen
         JButton back = UiTheme.smallNavigationButton("Back", "←", () -> {
             if (onBack != null) {
                 onBack.run();
@@ -289,6 +409,7 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
             }
         });
 
+        // Non-HR users: own record can be edited, other records are read-only
         if (session.role() != Role.HR_ADMIN) {
             if (ownRecord) {
                 JButton editMyInfo = UiTheme.createButton("Edit my info");
@@ -301,6 +422,7 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
             return transparent(UiTheme.actions(back));
         }
 
+        // HR users: edit and delete buttons of equal size
         JButton edit = UiTheme.createButton("Edit employee");
         JButton delete = UiTheme.createButton("Delete employee");
 
@@ -319,6 +441,12 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         return transparent(UiTheme.actions(edit, delete, back));
     }
 
+    /**
+     * Makes a panel (and the panels inside it) transparent so the page background shows through.
+     *
+     * @param panel the panel to modify
+     * @return the same panel
+     */
     private static JPanel transparent(JPanel panel) {
         panel.setOpaque(false);
         for (Component child : panel.getComponents()) {
@@ -329,10 +457,17 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         return panel;
     }
 
+    /**
+     * Loads everything needed for editing in the background, then opens the edit form.
+     *
+     * @param edit the Edit button (disabled while loading)
+     * @param otherButtons other buttons to disable while loading
+     */
     private void loadForEdit(JButton edit, JButton... otherButtons) {
         runRequest(
                 edit,
                 () -> {
+                    // Employee data plus the division list and the current division in one background task
                     EmployeeDAO dao = new EmployeeDAO();
                     Employee loaded = dao.getEmployeeForEdit(employee.getEmpID());
                     if (loaded == null) {
@@ -343,6 +478,7 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                             dao.getDivisions(),
                             dao.getEmployeeDivisionId(employee.getEmpID()));
                 },
+                // Record vanished: report it and go back to search
                 data -> {
                     if (data == null) {
                         showError("The employee record could not be found.");
@@ -360,13 +496,22 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                 otherButtons);
     }
 
+    /**
+     * Bundle of the data the edit form needs, so one background task can return it all.
+     */
     private record EditEmployeeData(
             Employee employee,
             Map<Integer, String> divisions,
             Integer currentDivisionId) {
     }
 
+    /**
+     * Asks the user to confirm and then permanently deletes the employee.
+     * A custom dialog is used so the buttons match the application theme, and "Cancel" is
+     * the default so deletion cannot happen by accident.
+     */
     private void confirmDeleteEmployee() {
+        // Warning text; %s and %d are filled in with the employee's details
         String message = """
                 Are you sure you want to permanently delete this employee?
 
@@ -380,9 +525,11 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                 assignments, and linked employee login account will be deleted.
                 """.formatted(employee.getFname(), employee.getLname(), employee.getEmpID());
 
+        // Custom buttons in the dialog
         JButton deleteButton = UiTheme.createButton("Delete employee");
         JButton cancelButton = UiTheme.createButton("Cancel");
 
+        // The option pane holds the message and buttons; Cancel is preselected
         JOptionPane optionPane = new JOptionPane(
                 message,
                 JOptionPane.WARNING_MESSAGE,
@@ -391,6 +538,7 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                 new Object[] { deleteButton, cancelButton },
                 cancelButton);
 
+        // Wire the buttons to close the dialog and record which one was chosen
         JDialog dialog = optionPane.createDialog(
                 navigator.parentFrame(),
                 "Confirm permanent employee deletion");
@@ -404,11 +552,13 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
             dialog.dispose();
         });
 
+        // Blocks until the dialog is closed; anything other than Delete means cancel
         dialog.setVisible(true);
         if (optionPane.getValue() != deleteButton) {
             return;
         }
 
+        // Delete in the background, then return to search
         runRequest(
                 deleteButton,
                 () -> new EmployeeDAO().deleteEmployee(employee.getEmpID()),
@@ -424,10 +574,22 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
                 "The employee could not be deleted. No partial deletion was committed.");
     }
 
+    /**
+     * Returns display text, with "Not provided" for null or blank values.
+     *
+     * @param value the value to show
+     * @return text safe to display
+     */
     private static String displayValue(Object value) {
         return (value == null || value.toString().isBlank()) ? "Not provided" : value.toString();
     }
 
+    /**
+     * Hides most of an SSN, showing only the last four digits (***-**-1234).
+     *
+     * @param ssn the stored SSN
+     * @return the masked text
+     */
     private static String maskSSN(String ssn) {
         if (ssn == null || ssn.isBlank()) {
             return "Not provided";
@@ -439,6 +601,11 @@ public final class EmployeeDetailsScreen extends AbstractFormScreen {
         return "***-**-" + digits.substring(5);
     }
 
+    /**
+     * Returns the default (Enter) button, which depends on the user's role.
+     *
+     * @return the default button
+     */
     @Override
     public JButton defaultButton() {
         return defaultBtn;

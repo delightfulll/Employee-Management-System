@@ -36,18 +36,37 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * HR-only screen that lists every employee grouped by job title, with a live name search
+ * and a job-title filter. Clicking an employee opens their details; Back on that page
+ * returns here with the same search text and filter restored.
+ */
 public final class ViewEmployeesScreen extends AbstractFormScreen {
+    // Text of the "no filter" entry in the job-title drop-down
     private static final String ALL_TITLES = "All job titles";
 
+    // The signed-in user (this view is restricted to HR administrators)
     private final AccountSession session;
+    // All employees (one entry per employee/title pair), loaded before the screen opened
     private final List<TitleMember> members;
+    // Search text and filter to restore when this screen is re-opened
     private final String initialName;
     private final String initialTitle;
+    // The Back button
     private JButton back;
+    // Panel that is rebuilt every time the filter or search text changes
     private JPanel listPanel;
+    // Job-title filter and name search controls
     private JComboBox<String> titleFilter;
     private final JTextField nameSearch = new JTextField(20);
 
+    /**
+     * Creates the screen with no filter and no search text.
+     *
+     * @param navigator the window controller
+     * @param session the signed-in user
+     * @param members all employees with their job titles
+     */
     public ViewEmployeesScreen(
             ScreenNavigator navigator,
             AccountSession session,
@@ -55,7 +74,17 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
         this(navigator, session, members, "", ALL_TITLES);
     }
 
+    // Re-opens the list with the search text and job-title filter the user had before.
     /** Re-opens the list with the search text and job-title filter the user had before. */
+    /**
+     * Creates the screen with a previous search text and filter restored.
+     *
+     * @param navigator the window controller
+     * @param session the signed-in user
+     * @param members all employees with their job titles
+     * @param initialName name search text to show (null means empty)
+     * @param initialTitle job title to select (null means all)
+     */
     public ViewEmployeesScreen(
             ScreenNavigator navigator,
             AccountSession session,
@@ -70,17 +99,28 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
     }
 
     @Override
+    /**
+     * Returns the heading.
+     *
+     * @return the title
+     */
     public String title() {
         return "All employees by job title";
     }
 
     @Override
+    /**
+     * Builds the filter controls and the scrollable list.
+     *
+     * @return the form body
+     */
     protected JPanel buildFormBody() {
         listPanel = new JPanel();
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
         listPanel.setBackground(UiTheme.WHITE);
         listPanel.setBorder(BorderFactory.createEmptyBorder(4, 4, 8, 8));
 
+        // Access control: employees cannot see this list
         if (session.role() != Role.HR_ADMIN) {
             JLabel restricted = new JLabel("This view is restricted to HR administrators.");
             restricted.setForeground(UiTheme.FOREGROUND);
@@ -88,6 +128,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
             return wrapInScrollPane(null, listPanel);
         }
 
+        // Nothing to show
         if (members.isEmpty()) {
             JLabel empty = new JLabel("No employees found.");
             empty.setForeground(UiTheme.FOREGROUND);
@@ -95,6 +136,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
             return wrapInScrollPane(null, listPanel);
         }
 
+        // Fill the drop-down with every distinct job title (LinkedHashSet removes duplicates and keeps the order)
         titleFilter = UiTheme.createComboBox();
         titleFilter.addItem(ALL_TITLES);
         Set<String> distinctTitles = new LinkedHashSet<>();
@@ -104,20 +146,24 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
         distinctTitles.forEach(titleFilter::addItem);
         titleFilter.setPreferredSize(new Dimension(260, 30));
         // restore the previous filter before the listeners below are attached
+        // restore the previous filter before the listeners below are attached
         if (distinctTitles.contains(initialTitle)) {
             titleFilter.setSelectedItem(initialTitle);
         }
         nameSearch.setText(initialName);
 
+        // Filter bar: label and drop-down
         JPanel filterBar = new JPanel(new BorderLayout(10, 0));
         filterBar.setBackground(UiTheme.WHITE);
         JLabel filterLabel = new JLabel("Filter by job title");
         filterBar.add(filterLabel, BorderLayout.WEST);
         filterBar.add(titleFilter, BorderLayout.CENTER);
 
+        // Changing the selected title rebuilds the list
         titleFilter.addActionListener(event ->
                 populateList((String) titleFilter.getSelectedItem()));
 
+        // Search bar: label and text field (labels are made the same width so the fields line up)
         JPanel searchBar = new JPanel(new BorderLayout(10, 0));
         searchBar.setBackground(UiTheme.WHITE);
         JLabel searchLabel = new JLabel("Search by name");
@@ -130,6 +176,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
         searchBar.add(searchLabel, BorderLayout.WEST);
         searchBar.add(nameSearch, BorderLayout.CENTER);
 
+        // Re-filter the list on every keystroke (typing, deleting or pasting)
         nameSearch.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent event) {
@@ -156,11 +203,18 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
         return wrapInScrollPane(filters, listPanel);
     }
 
+    /**
+     * Rebuilds the list of employees using the current filter and search text.
+     *
+     * @param selectedTitle the job title chosen in the drop-down, or "All job titles"
+     */
     private void populateList(String selectedTitle) {
         listPanel.removeAll();
 
+        // Group matching employees by job title; the map keeps the order of the data
         Map<String, List<TitleMember>> grouped = new LinkedHashMap<>();
         for (TitleMember member : members) {
+            // Case-insensitive "contains" match on the full name
             String query = nameSearch.getText().strip().toLowerCase();
             String name = (member.firstName() + " " + member.lastName()).toLowerCase();
             if ((ALL_TITLES.equals(selectedTitle) || member.title().equals(selectedTitle))
@@ -169,6 +223,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
             }
         }
 
+        // One heading per job title with the number of people, followed by one row per employee
         for (Map.Entry<String, List<TitleMember>> entry : grouped.entrySet()) {
             JLabel roleHeader = new JLabel(entry.getKey() + " (" + entry.getValue().size() + ")");
             roleHeader.setFont(new Font("Avenir Next", Font.BOLD, 16));
@@ -188,14 +243,23 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
             listPanel.add(Box.createVerticalStrut(6));
         }
 
+        // Nothing matched
         if (grouped.isEmpty()) {
             listPanel.add(new JLabel("No matching employees."));
         }
 
+        // Tell Swing to redraw the changed list
         listPanel.revalidate();
         listPanel.repaint();
     }
 
+    /**
+     * Puts the list (and optional filter controls above it) into a scroll pane.
+     *
+     * @param filterBar the filter controls, or null when there is nothing to filter
+     * @param content the list panel
+     * @return the combined panel
+     */
     private JPanel wrapInScrollPane(JPanel filterBar, JPanel content) {
         JScrollPane scroll = new JScrollPane(content);
         scroll.setPreferredSize(new Dimension(560, 360));
@@ -211,13 +275,21 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
         return wrapper;
     }
 
+    /**
+     * Creates one clickable row showing an employee's avatar, name and ID.
+     *
+     * @param member the employee to show
+     * @return the row button
+     */
     private JButton createEmployeeRowButton(TitleMember member) {
         String name = member.firstName() + " " + member.lastName();
         JButton button = new JButton();
         button.setLayout(new BorderLayout(12, 0));
+        // Accessible name lets screen readers read the row without the visual layout
         button.getAccessibleContext().setAccessibleName(name + ", ID " + member.employeeId());
 
         JLabel person = new JLabel();
+        // Names are plain text, never HTML
         person.putClientProperty("html.disable", true);
         person.setText(name);
         person.setIcon(new AvatarIcon(member.firstName(), member.lastName(), 32));
@@ -239,6 +311,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
         button.setPreferredSize(new Dimension(500, 48));
         button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
 
+        // Light blue highlight on hover
         button.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mouseEntered(java.awt.event.MouseEvent e) {
@@ -251,10 +324,17 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
             }
         });
 
+        // Clicking loads the full record and opens it
         button.addActionListener(event -> openProfile(member.employeeId(), button));
         return button;
     }
 
+    /**
+     * Loads the full employee record and opens the details screen.
+     *
+     * @param employeeId the clicked employee's ID
+     * @param trigger the clicked row button
+     */
     private void openProfile(int employeeId, JButton trigger) {
         runRequest(
                 trigger,
@@ -268,6 +348,7 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
                                 loaded,
                                 false,
                                 Map.of(),
+                                // Back on the details page reloads the list, because the employee may have been edited or deleted
                                 session,
                                 () -> reloadAndShow(trigger)));
                     }
@@ -276,7 +357,13 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
                 back);
     }
 
+    /**
+     * Reloads the employee list from the database and shows it again, keeping the user's search text and filter.
+     *
+     * @param trigger the button used to run the request
+     */
     private void reloadAndShow(JButton trigger) {
+        // Remember the user's current search text and filter
         String keepName = nameSearch.getText();
         String keepTitle = titleFilter == null
                 ? ALL_TITLES
@@ -290,6 +377,11 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
     }
 
     @Override
+    /**
+     * Builds the Back button.
+     *
+     * @return the action bar
+     */
     protected JPanel buildActionBar() {
         back = UiTheme.smallNavigationButton(
                 "Back",
@@ -298,6 +390,11 @@ public final class ViewEmployeesScreen extends AbstractFormScreen {
         return UiTheme.actions(back);
     }
 
+    /**
+     * Returns the default (Enter) button.
+     *
+     * @return the back button
+     */
     @Override
     public JButton defaultButton() {
         return back;

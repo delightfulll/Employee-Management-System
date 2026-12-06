@@ -26,11 +26,21 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Form for adding a new employee (HR administrators only).
+ *
+ * The screen only collects and validates the input; saving is delegated to EmployeeDAO.
+ * Before saving it asks the DAO whether an employee with the same e-mail or SSN already
+ * exists and lets the user decide whether to continue.
+ */
 public final class AddEmployeeScreen extends AbstractFormScreen {
+    // The signed-in administrator (needed to return to the dashboard)
     private final AccountSession session;
+    // Lookup data for the drop-down lists (ID to display text), loaded before this screen opened
     private final Map<Integer, String> jobTitles;
     private final Map<Integer, String> divisions;
 
+    // Input fields
     private JTextField first;
     private JTextField last;
     private JTextField email;
@@ -38,13 +48,23 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
     private JTextField salary;
     private JTextField birthDate;
     private JTextField ssn;
+    // Drop-down lists and the lists of IDs that match each drop-down position
     private JComboBox<String> titles;
     private JComboBox<String> divisionBox;
     private List<Integer> titleIds;
     private List<Integer> divisionIds;
+    // Action buttons
     private JButton save;
     private JButton back;
 
+    /**
+     * Creates the screen.
+     *
+     * @param navigator the window controller
+     * @param session the signed-in administrator
+     * @param jobTitles available job titles (ID to name)
+     * @param divisions available divisions (ID to name)
+     */
     public AddEmployeeScreen(
             ScreenNavigator navigator,
             AccountSession session,
@@ -57,11 +77,21 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
     }
 
     @Override
+    /**
+     * Returns the heading.
+     *
+     * @return the title
+     */
     public String title() {
         return "Add an employee";
     }
 
     @Override
+    /**
+     * Builds all input fields and drop-down lists.
+     *
+     * @return the form body
+     */
     protected JPanel buildFormBody() {
         first = new JTextField(22);
         last = new JTextField(22);
@@ -69,8 +99,10 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         hireDate = new JTextField(22);
         salary = new JTextField(22);
         birthDate = new JTextField(22);
+        // SSN field inserts the dashes automatically
         ssn = UiTheme.createSsnField();
 
+        // Job title drop-down: keeps a parallel list of IDs so the selected position can be mapped back to a database ID
         titles = UiTheme.createComboBox();
         titleIds = List.copyOf(jobTitles.keySet());
         titleIds.forEach(id -> titles.addItem(id + " - " + jobTitles.get(id)));
@@ -78,6 +110,7 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
                 first.getPreferredSize().width,
                 Math.max(first.getPreferredSize().height, 30)));
 
+        // Division drop-down: same technique
         divisionBox = UiTheme.createComboBox();
         divisionIds = List.copyOf(divisions.keySet());
         divisionIds.forEach(id -> divisionBox.addItem(divisions.get(id)));
@@ -85,6 +118,7 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
                 first.getPreferredSize().width,
                 Math.max(first.getPreferredSize().height, 30)));
 
+        // GridBagLayout aligns labels and fields in two columns
         JPanel fields = new JPanel(new GridBagLayout());
         fields.setBackground(UiTheme.WHITE);
 
@@ -100,10 +134,19 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         return fields;
     }
 
+    /**
+     * Adds one row (label on the left, input on the right) to a GridBagLayout panel.
+     *
+     * @param panel the panel to add to
+     * @param row the row number
+     * @param text the label text
+     * @param field the input component
+     */
     private static void addAlignedRow(JPanel panel, int row, String text, JComponent field) {
         JLabel label = new JLabel(text);
         label.setLabelFor(field);
 
+        // Label column
         GridBagConstraints labelGbc = new GridBagConstraints();
         labelGbc.gridx = 0;
         labelGbc.gridy = row;
@@ -111,6 +154,7 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         labelGbc.insets = new Insets(4, 0, 4, 16);
         panel.add(label, labelGbc);
 
+        // Field column stretches to fill the width
         GridBagConstraints fieldGbc = new GridBagConstraints();
         fieldGbc.gridx = 1;
         fieldGbc.gridy = row;
@@ -122,6 +166,11 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
     }
 
     @Override
+    /**
+     * Builds the Save and Cancel buttons.
+     *
+     * @return the action bar
+     */
     protected JPanel buildActionBar() {
         save = UiTheme.createButton("Save employee");
         back = UiTheme.smallNavigationButton(
@@ -133,28 +182,37 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         return UiTheme.actions(save, back);
     }
 
+    /**
+     * Validates the form and starts the save process. Validation errors are shown to the user.
+     */
     private void submit() {
+        // A job title is required, so the employee cannot be added if none exist
         if (jobTitles.isEmpty()) {
             showError("Add a job title to the database before adding an employee.");
             return;
         }
 
         try {
+            // Parse and validate dates
             LocalDate hire = LocalDate.parse(required(hireDate, "Hire date"));
             LocalDate dob = LocalDate.parse(required(birthDate, "Date of birth"));
 
+            // Date of birth must make sense
             if (dob.isAfter(LocalDate.now()) || dob.isAfter(hire)) {
                 throw new IllegalArgumentException(
                         "Date of birth cannot be after today or the hire date.");
             }
 
+            // Salary must be a non-negative number
             BigDecimal pay = new BigDecimal(required(salary, "Salary"));
             if (pay.signum() < 0) {
                 throw new IllegalArgumentException("Salary must be zero or greater.");
             }
 
+            // SSN must be in ###-##-#### format
             String socialSecurity = requireFormattedSsn(ssn.getText());
 
+            // Build the employee object; ID 0 is a placeholder because the database generates the real ID
             Employee employee = new Employee(
                     0,
                     required(first, "First name"),
@@ -164,17 +222,20 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
                     pay,
                     socialSecurity);
 
+            // Translate the selected drop-down positions into database IDs
             int titleId = titleIds.get(titles.getSelectedIndex());
             Integer divisionId = divisionIds.isEmpty() || divisionBox.getSelectedIndex() < 0
                     ? null
                     : divisionIds.get(divisionBox.getSelectedIndex());
 
+            // First check for duplicates in the background
             runRequest(
                     save,
                     () -> new EmployeeDAO().findPossibleDuplicates(
                             employee.getEmail(), employee.getSSN()),
                     matches -> {
                         if (matches.isEmpty() || confirmDuplicate(matches)) {
+                            // No duplicates, or the user confirmed: save
                             // runs after this request has re-enabled its buttons
                             SwingUtilities.invokeLater(
                                     () -> saveEmployee(employee, dob, titleId, divisionId));
@@ -183,6 +244,7 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
                     "The database could not check for existing employees.",
                     back);
         } catch (DateTimeParseException e) {
+            // Convert the different kinds of input errors into friendly messages
             showError("Enter dates in YYYY-MM-DD format.");
         } catch (NumberFormatException e) {
             showError("Enter a numeric salary.");
@@ -191,7 +253,14 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         }
     }
 
+    /**
+     * Asks the user whether to add an employee although the e-mail or SSN is already used.
+     *
+     * @param matches descriptions of the existing employees
+     * @return true if the user chose "Add anyway"
+     */
     private boolean confirmDuplicate(List<String> matches) {
+        // The safe choice (Cancel) is the default option
         Object[] options = {"Add anyway", "Cancel"};
         int choice = JOptionPane.showOptionDialog(
                 navigator.parentFrame(),
@@ -206,7 +275,11 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
         return choice == 0;
     }
 
+    /**
+     * Saves the new employee in the background and returns to the dashboard.
+     */
     private void saveEmployee(Employee employee, LocalDate dob, int titleId, Integer divisionId) {
+        // Prevent leaving while the save is running
         back.setEnabled(false);
         runRequest(
                 save,
@@ -221,6 +294,11 @@ public final class AddEmployeeScreen extends AbstractFormScreen {
     }
 
     @Override
+    /**
+     * Returns the default (Enter) button.
+     *
+     * @return the save button
+     */
     public JButton defaultButton() {
         return save;
     }

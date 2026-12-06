@@ -21,9 +21,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
+/**
+ * Search form where a user can find employees by ID, name, date of birth or SSN.
+ *
+ * The form adapts to the chosen search type (labels change, a second field appears for
+ * names, SSN input is auto-formatted). One match opens the details page directly; several
+ * matches open a results list.
+ */
 public final class EmployeeSearchScreen extends AbstractFormScreen {
+    // The signed-in user (passed on to the next screens)
     private final AccountSession session;
 
+    // Search type selector and the (up to) two input fields with their labels
     private JComboBox<String> searchType;
     private JTextField firstValue;
     private JTextField secondValue;
@@ -32,17 +41,33 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
     private JButton search;
     private JButton back;
 
+    /**
+     * Creates the screen.
+     *
+     * @param navigator the window controller
+     * @param session the signed-in user
+     */
     public EmployeeSearchScreen(ScreenNavigator navigator, AccountSession session) {
         super(navigator);
         this.session = session;
     }
 
     @Override
+    /**
+     * Returns the heading.
+     *
+     * @return the title
+     */
     public String title() {
         return "Search employees";
     }
 
     @Override
+    /**
+     * Builds the search type selector and the input fields.
+     *
+     * @return the form body
+     */
     protected JPanel buildFormBody() {
         String[] searchOptions = { "Employee ID", "Name", "Date of birth", "SSN" };
         searchType = UiTheme.createComboBox(searchOptions);
@@ -57,9 +82,11 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
         UiTheme.addField(fields, firstLabel, firstValue);
         UiTheme.addField(fields, secondLabel, secondValue);
 
+        // The second field (last name) is only needed for name searches
         secondLabel.setVisible(false);
         secondValue.setVisible(false);
 
+        // Update labels and visible fields whenever the search type changes
         searchType.addActionListener(event -> {
             String selected = (String) searchType.getSelectedItem();
             firstLabel.setText(switch (selected) {
@@ -69,11 +96,13 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
                 case "SSN" -> "SSN (XXX-XX-XXXX)";
                 default -> "Search value";
             });
+// Name search needs two fields: first and last name
 
             boolean nameSearch = "Name".equals(selected);
             secondLabel.setVisible(nameSearch);
             secondValue.setVisible(nameSearch);
 
+            // SSN input is formatted automatically; other types accept free text
             if ("SSN".equals(selected)) {
                 UiTheme.installSsnFormatter(firstValue);
             } else {
@@ -88,6 +117,11 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
     }
 
     @Override
+    /**
+     * Builds the Search and Back buttons.
+     *
+     * @return the action bar
+     */
     protected JPanel buildActionBar() {
         search = UiTheme.createButton("Search");
         back = UiTheme.smallNavigationButton(
@@ -99,27 +133,34 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
         return UiTheme.actions(search, back);
     }
 
+    /**
+     * Validates the input and runs the chosen search in the background.
+     */
     private void submit() {
         String selected = (String) searchType.getSelectedItem();
         String value = firstValue.getText().strip();
 
+        // A value is always required
         if (value.isEmpty()) {
             showError("Enter a search value.");
             return;
         }
 
+        // The request is a task that calls the matching DAO method; the subtitle describes the search on the results page
         EmployeeDAO dao = new EmployeeDAO();
         Callable<List<EmployeeSearchResult>> request;
         String subtitle;
 
         try {
             switch (selected) {
+                // Employee ID must be a whole number
                 case "Employee ID" -> {
                     int id = Integer.parseInt(value);
                     subtitle = "Employee ID: " + id;
                     request = () -> dao.searchEmployeesById(id);
                 }
                 case "Name" -> {
+                    // Name search needs both first and last name
                     String lastName = secondValue.getText().strip();
                     if (lastName.isEmpty()) {
                         showError("Enter the employee's last name.");
@@ -128,11 +169,13 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
                     subtitle = "Name: " + value + " " + lastName;
                     request = () -> dao.searchEmployeesByName(value, lastName);
                 }
+                // Date of birth must be YYYY-MM-DD
                 case "Date of birth" -> {
                     LocalDate dob = LocalDate.parse(value);
                     subtitle = "Date of birth: " + dob;
                     request = () -> dao.searchEmployeesByDOB(dob);
                 }
+                // SSN must be fully formatted
                 case "SSN" -> {
                     String formattedSsn = requireFormattedSsn(value);
                     subtitle = "SSN match";
@@ -144,6 +187,7 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
                 }
             }
         } catch (NumberFormatException e) {
+            // Convert input errors to friendly messages
             showError("Enter a valid numeric employee ID.");
             return;
         } catch (DateTimeParseException e) {
@@ -155,6 +199,7 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
         }
 
         runRequest(
+                // Search in the background; if there is exactly one match, also load the full record so it can be shown directly
                 search,
                 () -> {
                     List<EmployeeSearchResult> results = request.call();
@@ -165,6 +210,7 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
                     }
                     return new SearchOutcome(results, null);
                 },
+                // No match: tell the user; one match: open its details; several matches: show a list
                 outcome -> {
                     if (outcome.results().isEmpty()) {
                         showError("No matching employee was found.");
@@ -184,10 +230,18 @@ public final class EmployeeSearchScreen extends AbstractFormScreen {
                 back);
     }
 
+    /**
+     * Result of a search: the matches and, if there was exactly one, its full record.
+     */
     private record SearchOutcome(List<EmployeeSearchResult> results, Employee singleEmployee) {
     }
 
     @Override
+    /**
+     * Returns the default (Enter) button.
+     *
+     * @return the search button
+     */
     public JButton defaultButton() {
         return search;
     }

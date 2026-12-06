@@ -13,12 +13,22 @@ import java.awt.Graphics2D;
  * shown; until then (or after it finishes) the child is drawn normally.
  */
 public final class Reveal extends JPanel {
+    // How many pixels the child starts below its final position
     private final int rise;
+    // Timer that drives the animation (about 66 frames per second)
     private final Timer timer = new Timer(15, event -> tick());
+    // Animation progress from 0 (hidden) to 1 (fully shown); starts at 1 so it is visible when no animation runs
     private float progress = 1f;
+    // Time at which the animation starts and how long it lasts, in milliseconds
     private long beginAt;
     private long durationMs = 1;
 
+    /**
+     * Creates a reveal wrapper.
+     *
+     * @param child the component to animate
+     * @param rise distance in pixels the child slides up while it fades in
+     */
     public Reveal(JComponent child, int rise) {
         super(new BorderLayout());
         this.rise = rise;
@@ -40,11 +50,16 @@ public final class Reveal extends JPanel {
         repaint();
     }
 
+    /**
+     * Called by the timer on every frame to advance the animation.
+     */
     private void tick() {
         long now = System.currentTimeMillis();
+        // Delay has not elapsed yet: keep waiting
         if (now < beginAt) {
             return;
         }
+        // Fraction of the animation completed
         float t = (now - beginAt) / (float) durationMs;
         if (t >= 1f) {
             timer.stop();
@@ -54,14 +69,22 @@ public final class Reveal extends JPanel {
         }
     }
 
+    /**
+     * Draws the child with transparency and an upward offset while the animation is running.
+     *
+     * @param graphics the graphics context supplied by Swing
+     */
     @Override
     public void paint(Graphics graphics) {
+        // Animation finished: normal painting
         if (progress >= 1f) {
             super.paint(graphics);
             return;
         }
+        // Cubic ease-out curve: moves quickly at first, then slows to a stop
         float inverse = 1f - progress;
         float eased = 1f - inverse * inverse * inverse;
+        // Apply the fade (alpha) and the slide (vertical offset)
         Graphics2D g2 = (Graphics2D) graphics.create();
         g2.setComposite(AlphaComposite.SrcOver.derive(Math.max(0f, Math.min(1f, eased))));
         g2.translate(0, Math.round((1f - eased) * rise));
