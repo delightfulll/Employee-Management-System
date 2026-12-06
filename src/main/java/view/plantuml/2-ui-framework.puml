@@ -1,0 +1,93 @@
+@startuml 2-ui-framework
+skinparam classAttributeIconSize 0
+hide empty members
+
+interface Screen {
+  +title(): String
+  +buildContent(): JPanel
+  +defaultButton(): JButton
+  +usesStandardLayout(): boolean
+  +onShown(): void
+}
+
+interface ScreenNavigator {
+  +showScreen(screen: Screen): void
+  +runRequest(trigger, request, onSuccess, errorMessage, otherButtons): void
+  +showError(message: String): void
+  +showInfo(message: String): void
+  +parentFrame(): JFrame
+  +packWindow(): void
+  +accountService(): AccountService
+  +isMainApplication(): boolean
+}
+
+class AccountWindow <<final>> {
+  -mainApplication: boolean
+  -backButton: JButton
+  {static} +launchMain(): void
+  +showScreen(screen: Screen): void
+  +runRequest(...): void
+  -installEscapeShortcut(): void
+}
+
+abstract class AbstractScreen {
+  #navigator: ScreenNavigator
+  #runRequest(...): void
+  #showError(message: String): void
+  #showInfo(message: String): void
+  {static} #required(field: JTextField, label: String): String
+  {static} #requireFormattedSsn(value: String): String
+  {static} #requireFormattedPhone(value: String, label: String): String
+  {static} #requireValidZip(value: String): String
+}
+
+abstract class AbstractFormScreen {
+  +buildContent(): JPanel
+  #{abstract} buildFormBody(): JPanel
+  #{abstract} buildActionBar(): JPanel
+  +{abstract} defaultButton(): JButton
+}
+
+class LoadingScreen <<final>>
+class WelcomeScreen <<final>>
+class RoleMenuScreen <<final>>
+class AccountManagementMenuScreen <<final>>
+class SessionDashboardScreen <<final>> {
+  -session: AccountSession
+}
+class SignInScreen <<final>>
+class CreateAccountScreen <<final>>
+class EmployeeVerificationScreen <<final>>
+class EmployeeAccountSetupScreen <<final>>
+class CompleteProfileScreen <<final>>
+class AddEmployeeScreen <<final>>
+class EditEmployeeScreen <<final>>
+class EmployeeDetailsScreen <<final>>
+class EmployeeSearchScreen <<final>>
+class EmployeeSearchResultsScreen <<final>>
+class ViewEmployeesScreen <<final>>
+class ReportsScreen <<final>>
+
+Screen <|.. AbstractScreen
+ScreenNavigator <|.. AccountWindow
+AbstractScreen <|-- AbstractFormScreen
+AbstractScreen <|-- LoadingScreen
+AbstractScreen <|-- WelcomeScreen
+AbstractScreen <|-- RoleMenuScreen
+AbstractScreen <|-- AccountManagementMenuScreen
+AbstractScreen <|-- SessionDashboardScreen
+AbstractFormScreen <|-- SignInScreen
+AbstractFormScreen <|-- CreateAccountScreen
+AbstractFormScreen <|-- EmployeeVerificationScreen
+AbstractFormScreen <|-- EmployeeAccountSetupScreen
+AbstractFormScreen <|-- CompleteProfileScreen
+AbstractFormScreen <|-- AddEmployeeScreen
+AbstractFormScreen <|-- EditEmployeeScreen
+AbstractFormScreen <|-- EmployeeDetailsScreen
+AbstractFormScreen <|-- EmployeeSearchScreen
+AbstractFormScreen <|-- EmployeeSearchResultsScreen
+AbstractFormScreen <|-- ViewEmployeesScreen
+AbstractFormScreen <|-- ReportsScreen
+AbstractScreen --> ScreenNavigator : navigator
+AccountWindow --> Screen : displays
+@enduml

@@ -1,0 +1,124 @@
+@startuml 1-data-and-security
+skinparam classAttributeIconSize 0
+skinparam linetype ortho
+hide empty members
+
+class DatabaseConnection {
+  {static} +getConnection(): Connection
+}
+
+class Employee {
+  -empID: int
+  -Fname: String
+  -Lname: String
+  -email: String
+  -HireDate: LocalDate
+  -Salary: BigDecimal
+  -SSN: String
+  -DOB: LocalDate
+  -phone: String
+  -emergencyContactName: String
+  -emergencyContactMobile: String
+  -streetAddress: String
+  -city: String
+  -state: String
+  -zip: String
+  +getters / setters()
+}
+
+class EmployeeDAO {
+  +addEmployee(employee: Employee, dob: LocalDate, jobTitleID: int): int
+  +addEmployee(employee: Employee, dob: LocalDate, jobTitleID: int, divisionID: Integer): int
+  +getEmployeeByID(empID: int): Employee
+  +getEmployeeForEdit(empID: int): Employee
+  +searchEmployeesById(empID: int): List<EmployeeSearchResult>
+  +searchEmployeesByName(firstName: String, lastName: String): List<EmployeeSearchResult>
+  +searchEmployeesByDOB(dob: LocalDate): List<EmployeeSearchResult>
+  +searchEmployeesBySSN(ssn: String): List<EmployeeSearchResult>
+  +getDemographicData(empID: int): Map<String, String>
+  +updateEmployee(employee: Employee): boolean
+  +updateEmployee(employee: Employee, divisionID: Integer): boolean
+  +updatePersonalDetails(employee: Employee): void
+  +deleteEmployee(empID: int): boolean
+  +getJobTitles(): Map<Integer, String>
+  +getDivisions(): Map<Integer, String>
+  +findPossibleDuplicates(email: String, ssn: String): List<String>
+}
+
+class EmployeeSearchResult <<record>> {
+  employee: Employee
+  jobTitle: String
+}
+
+class SalaryAdjustmentDAO <<final>> {
+  +findEmployeesInRange(min: BigDecimal, max: BigDecimal): List<EmployeeSalary>
+  +applyIncrease(min: BigDecimal, max: BigDecimal, percentage: BigDecimal, previewedEmployees: List<EmployeeSalary>): long
+  +findMostRecentReversibleIncrease(): BatchSummary
+  +revertMostRecentIncrease(batchId: long): boolean
+}
+
+class EmployeeSalary <<record>> {
+  employeeId: int
+  firstName: String
+  lastName: String
+  +fullName(): String
+  +salaryAfter(percentage: BigDecimal): BigDecimal
+}
+
+class BatchSummary <<record>> {
+  batchId: long
+  createdAt: Timestamp
+}
+
+class SalaryAdjustmentWindow <<final>> {
+  {static} +open(parent: JFrame, session: AccountSession): void
+}
+
+class AccountService <<final>> {
+  +authenticate(username: String, password: char[]): Optional<AccountSession>
+  +createAccount(administrator: AccountSession, username: String, role: Role, employeeId: Integer, password: char[]): void
+  +verifyEmployeeForRegistration(firstName: String, lastName: String, ssn: String, employeeId: Integer): VerifiedEmployee
+  +registerEmployeeAccount(firstName: String, lastName: String, ssn: String, employeeId: Integer, username: String, password: char[]): void
+  +testRegistrationEnabled(): boolean
+  +registerTestAccount(username: String, role: Role, employeeId: Integer, password: char[]): void
+}
+
+class VerifiedEmployee <<record>> {
+  employeeId: int
+  firstName: String
+  lastName: String
+  email: String
+}
+
+class AccountSession <<record>> {
+  username: String
+  role: Role
+  employeeId: Integer
+  firstName: String
+  +displayName(): String
+}
+
+enum Role {
+  HR_ADMIN
+  EMPLOYEE
+}
+
+class Passwords <<final>> {
+  ~HASH_BYTES: int
+}
+
+EmployeeDAO ..> DatabaseConnection
+SalaryAdjustmentDAO ..> DatabaseConnection
+AccountService ..> DatabaseConnection
+EmployeeDAO ..> Employee : reads / writes
+EmployeeDAO +-- EmployeeSearchResult
+EmployeeSearchResult o-- Employee
+SalaryAdjustmentDAO +-- EmployeeSalary
+SalaryAdjustmentDAO +-- BatchSummary
+SalaryAdjustmentWindow ..> SalaryAdjustmentDAO
+SalaryAdjustmentWindow ..> AccountSession
+AccountService ..> Passwords
+AccountService ..> AccountSession : creates
+AccountService +-- VerifiedEmployee
+AccountSession +-- Role
+@enduml

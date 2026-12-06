@@ -1,0 +1,103 @@
+@startuml 3-reports
+skinparam classAttributeIconSize 0
+hide empty members
+
+interface ReportDefinition {
+  +label(): String
+  +parameterPanel(): JPanel
+  +run(trigger: JButton, backButton: JButton): void
+}
+
+abstract class AbstractReportDefinition {
+  #navigator: ScreenNavigator
+  #session: AccountSession
+  #repository: ReportRepository
+  #showHtmlDialog(html: String): void
+  #showCloseDialog(content: Object): void
+  #showFilterableDialog(...): void
+  {static} #reportHtml(headers: String[], rows: List<String[]>): String
+  {static} #escapeHtml(text: String): String
+}
+
+class PayHistoryReport <<final>>
+class MonthlyPayReport <<final>>
+class NewHiresReport <<final>>
+class GroupedEmployeesReport <<final>>
+class ReportsScreen <<final>>
+
+class DatabaseConnection {
+  {static} +getConnection(): Connection
+}
+
+interface ReportRepository {
+  +payHistory(employeeId: int): List<PayStatement>
+  +monthlyPayByTitle(month: YearMonth): List<PayTotal>
+  +monthlyPayByDivision(month: YearMonth): List<PayTotal>
+  +newHires(start: LocalDate, end: LocalDate): List<NewHire>
+  +employeesByTitle(): List<TitleMember>
+}
+
+class MySqlReportRepository <<final>> {
+  -monthlyPay(month: YearMonth, sql: String): List<PayTotal>
+  -query(sql: String, mapper: RowMapper<T>, parameters: Object...): List<T>
+}
+
+class PayStatement <<record>> {
+  date: LocalDate
+  earnings: BigDecimal
+  federalTax: BigDecimal
+  medicare: BigDecimal
+  socialSecurity: BigDecimal
+  stateTax: BigDecimal
+  retirement: BigDecimal
+  healthCare: BigDecimal
+}
+class PayTotal <<record>> {
+  group: String
+  grossPay: BigDecimal
+}
+class NewHire <<record>> {
+  firstName: String
+  lastName: String
+  jobTitle: String
+  division: String
+  hireDate: LocalDate
+}
+class TitleMember <<record>> {
+  titleId: Integer
+  title: String
+  employeeId: int
+  firstName: String
+  lastName: String
+}
+
+abstract class ReportMenu {
+  #reports: ReportRepository
+  #input: Scanner
+  #output: PrintStream
+  +run(): void
+  #showOptions(): void
+  #{abstract} showReport(choice: String): void
+  #prompt(label: String): String
+  #showEmptyMessage(rows: List<?>): void
+}
+class HrReportMenu <<final>>
+class EmployeeReportMenu <<final>>
+
+ReportDefinition <|.. AbstractReportDefinition
+AbstractReportDefinition <|-- PayHistoryReport
+AbstractReportDefinition <|-- MonthlyPayReport
+AbstractReportDefinition <|-- NewHiresReport
+AbstractReportDefinition <|-- GroupedEmployeesReport
+ReportsScreen o-- ReportDefinition : builds by role
+AbstractReportDefinition --> ReportRepository : repository
+ReportRepository <|.. MySqlReportRepository
+MySqlReportRepository ..> DatabaseConnection
+ReportRepository +-- PayStatement
+ReportRepository +-- PayTotal
+ReportRepository +-- NewHire
+ReportRepository +-- TitleMember
+ReportMenu <|-- HrReportMenu
+ReportMenu <|-- EmployeeReportMenu
+ReportMenu --> ReportRepository : reports
+@enduml

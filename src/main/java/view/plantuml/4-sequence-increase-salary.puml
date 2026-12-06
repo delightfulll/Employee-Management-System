@@ -1,0 +1,72 @@
+@startuml 4-sequence-increase-salary
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+autonumber
+title Increase Salary by Percentage for a Salary Range (HR_ADMIN)
+
+actor "HR Admin" as HR
+participant "SessionDashboardScreen" as DASH
+participant "SalaryAdjustmentWindow" as WIN
+participant "SalaryAdjustmentDAO" as DAO
+database "employeeData\n(MySQL)" as DB
+
+HR -> DASH : Select "Manage salary increases"
+DASH -> WIN : open(parentFrame, session)
+
+alt session role is not HR_ADMIN
+  WIN --> HR : "Only HR administrators can manage salary increases."
+else session role is HR_ADMIN
+  WIN --> HR : Show salary management choices
+  HR -> WIN : Select "Increase salaries by range"
+
+  == Input 1 and 2: salary range ==
+  WIN --> HR : Prompt for minimum and maximum current salary
+  HR -> WIN : minimumSalary, maximumSalary
+  note right of WIN
+    Each amount must be a non-negative number.
+    Maximum must be at least the minimum,
+    otherwise the prompt is shown again.
+  end note
+
+  WIN -> DAO : findEmployeesInRange(minimumSalary, maximumSalary)
+  DAO -> DB : SELECT empID, Fname, Lname, Salary\nFROM employees\nWHERE Salary >= min AND Salary <= max
+  DB --> DAO : matching employees
+  DAO --> WIN : List<EmployeeSalary>
+
+  WIN --> HR : Show employees in the salary range
+  HR -> WIN : Confirm to continue
+
+  == Input 3: percentage ==
+  WIN --> HR : Prompt for percentage increase
+  HR -> WIN : percentage
+  note right of WIN
+    Percentage must be greater than 0
+    and no greater than 1000.
+  end note
+
+  WIN --> HR : Preview of each employee's new salary
+  HR -> WIN : Confirm salary increase
+
+  == Apply the increase ==
+  WIN -> DAO : applyIncrease(min, max, percentage, previewedEmployees)
+  DAO -> DB : Begin transaction (auto-commit off)
+  DAO -> DB : SELECT current employees in range FOR UPDATE
+  DB --> DAO : current employees and salaries
+
+  alt employees or salaries changed since the preview
+    DAO -> DB : Roll back
+    DAO --> WIN : SQLException
+    WIN --> HR : "The salary increase was not saved."
+  else employees match the preview
+    DAO -> DB : INSERT INTO salary_increase_batches\n(minimum_salary, maximum_salary, percentage)
+    DB --> DAO : batchId
+    loop each employee in range
+      DAO -> DB : INSERT INTO salary_increase_items\n(batch_id, empID, previous_salary, increased_salary)
+      DAO -> DB : UPDATE employees SET Salary = newSalary\nWHERE empID = ? AND Salary = previousSalary
+    end
+    DAO -> DB : Commit
+    DAO --> WIN : batchId
+    WIN --> HR : "Salary increase completed successfully"\n(employees updated, history batch)
+  end
+end
+@enduml
